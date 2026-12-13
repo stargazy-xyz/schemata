@@ -29,6 +29,6 @@ description: dbml-editor のコードベースに素早く入るためのオン�
 
 ## 入り方
 1. `AGENTS.md` を読む（実装規約の正本）
-2. 変更対象に応じて `.claude/rules/**` の該当ファイル
+2. `AGENTS.md` の表で条件に当てはまる `.agents/rules/*.md` と、変更対象に応じた `.claude/rules/**` の該当ファイル
 3. 対象コードを semble で特定して Read
 4. Svelte/SvelteKit は Svelte MCP（`list-sections` → `get-documentation`）
