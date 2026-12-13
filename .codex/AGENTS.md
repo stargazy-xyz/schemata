@@ -6,7 +6,7 @@
 
 - 実装規約: `AGENTS.md`（リポジトリルート）
 - コミット規約: `.cursorrules`
-- 詳細規約: `.claude/rules/**`
+- 詳細規約: `AGENTS.md` の表で条件に当てはまる `.agents/rules/*.md` と、変更対象に関係する `.claude/rules/**`
 - 矛盾したら上記の正本を優先する
 
 インタビューや会話で確定した要件・制約・判断は、実装担当へ渡すタスクまたはプロンプトに明記し、実装時に対応する仕様書へ反映させる。詳細は `AGENTS.md` と `.claude/rules/common/doc-sync.md` を正本とする。
