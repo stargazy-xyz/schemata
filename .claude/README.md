@@ -1,6 +1,6 @@
 # .claude/ — Claude Code ハーネスの地図
 
-dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本は `AGENTS.md` と `.claude/**`）。
+dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本は `AGENTS.md`、`.agents/rules/`、`.claude/**`）。
 
 ## 外部依存
 

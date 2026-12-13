@@ -13,7 +13,7 @@
 2. `.claude/README.md` の記載数と突き合わせ、差分を報告する
 3. デッドリンク検出（CLAUDE.md / rules / commands / workflows / agents が参照するパスの実在確認）
    ```bash
-   grep -rhoE '\.claude/[A-Za-z0-9_./-]+' CLAUDE.md AGENTS.md .cursorrules .claude \
+   grep -rhoE '\.(claude|agents)/[A-Za-z0-9_./-]+' CLAUDE.md AGENTS.md .cursorrules .claude .agents/rules \
      | sort -u | while read -r p; do [ -e "$p" ] || echo "MISSING: $p"; done
    ```
 4. 乖離があれば `doc-updater` エージェントで `.claude/README.md` を同期する

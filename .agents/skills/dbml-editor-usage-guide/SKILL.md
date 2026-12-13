@@ -4,7 +4,7 @@ description: dbml-editor のエージェントハーネス早見表。コマン�
 ---
 
 > ## ⚠️ dbml-editor 固有ガイダンス（最優先）
-> - 正本の向き: **実装規約は `AGENTS.md`**、コミット規約は `.cursorrules`、詳細規約は `.claude/rules/**`
+> - 正本の向き: **実装規約は `AGENTS.md`**、コミット規約は `.cursorrules`、詳細規約は `AGENTS.md` の表で条件に当てはまる `.agents/rules/*.md` と `.claude/rules/**`
 > - パッケージマネージャは **pnpm 統一**。npm/bun/yarn 禁止
 > - `web/`（SvelteKit+Cloudflare Workers）と `dbml-studio/`（SvelteKit+Tauri）は独立プロジェクト
 
