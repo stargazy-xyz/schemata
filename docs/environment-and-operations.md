@@ -36,8 +36,11 @@ pnpm run dev
 `web/` を変更したときはコンテナ内検証を行う（`.agents/rules/testing-verification.md`）:
 
 ```bash
-docker compose up --build
+docker compose -p schemata-web-<worktree名> up --build
+docker compose -p schemata-web-<worktree名> down -v
 ```
+
+Compose の既定のプロジェクト名は `web` で、どの worktree でも同じになる。`-p` には worktree ごとに異なる名前（小文字の英数字、`-`、`_`）を指定する。コンテナ、イメージ、Volume はプロジェクトごとに分かれる。ホスト側の既定ポートは 5173 で、同時に起動するときは `WEB_PORT=5174` のように変える。ポートを変えてログインを確認するときは、`BETTER_AUTH_URL` も同じポートにする。
 
 ### dbml-studio/
 

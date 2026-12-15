@@ -45,7 +45,7 @@ pnpm run dev
 pnpm run dev -- --open
 ```
 
-ローカル D1 にスキーマを適用するには `pnpm run db:migrate` を使う。D1 のローカルデータは Wrangler の `.wrangler/` 配下に保存される。アプリをコンテナで検証する場合は `docker compose up --build` を使う。
+ローカル D1 にスキーマを適用するには `pnpm run db:migrate` を使う。D1 のローカルデータは Wrangler の `.wrangler/` 配下に保存される。アプリをコンテナで検証する場合は `docker compose -p schemata-web-<worktree名> up --build` を使う。プロジェクト名とポートの指定方法は [../docs/environment-and-operations.md](../docs/environment-and-operations.md) を参照する。
 
 ## 検証
 
