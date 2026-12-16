@@ -53,3 +53,15 @@ paths:
 - 不要な装飾がない: 意味のないグラデーション、影、アニメーション、枠線を足していない
 - ユーザー目的への適合: 画面の主要タスクが最短で達成できる
 - ダークモードと日本語フォントで表示が崩れない
+
+## Modern Web Guidance
+
+`web/`・`dbml-studio/` の HTML / CSS / クライアント JS を書くときは、`modern-web-guidance` スキル（`.agents/skills/modern-web-guidance`、Claude Code は `.claude/skills/modern-web-guidance`）で現行の Web プラットフォーム API と実装パターンを検索する。色・書体などプロジェクトのデザイン上の決まりと食い違うときは、プロジェクトの決まりを優先する。
+
+スキルは `skills-lock.json` で固定し、更新は `npx skills` で行う。CLI（`npx -y modern-web-guidance@latest`）は、npm レジストリに接続できないとき `npx --offline -y modern-web-guidance@latest` を使う。利用状況の送信はリポジトリ直下の `.mwgrc` で無効にしている。
+
+Codex cloud は agent 実行中のネットワークが既定で遮断されるため、環境の setup script で次を実行してキャッシュする。
+
+```bash
+npx -y modern-web-guidance@latest list --categories
+```
