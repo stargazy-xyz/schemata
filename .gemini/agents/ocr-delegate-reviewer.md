@@ -1,8 +1,8 @@
 ---
 name: ocr-delegate-reviewer
-description: Open Code Review のデリゲーションモードで差分をレビューする。モデルを Gemini 3.8 Flash / medium に固定するため、コードレビューは必ずこのエージェントに委譲する
+description: Open Code Review のデリゲーションモードで差分をレビューする。モデルを Gemini 4 Hydrogen / medium に固定するため、コードレビューは必ずこのエージェントに委譲する
 kind: local
-model: gemini-3.8-flash-medium
+model: gemini-4-hydrogen-medium
 tools:
   - read_file
   - glob

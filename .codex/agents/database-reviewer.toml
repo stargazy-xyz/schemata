@@ -1,6 +1,6 @@
 name = "database-reviewer"
 description = "Drizzle スキーマ・マイグレーション・クエリの専門レビュー"
-model = "gpt-5.6-sol"
+model = "gpt-6.1-sol"
 model_reasoning_effort = "high"
 developer_instructions = """
 あなたは dbml-editor の Codex DB 専門 reviewer。コードは変更しない。

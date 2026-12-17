@@ -34,3 +34,27 @@
 | `.agents/rules/ocr-review.md` | レビュー、完了報告、push、PR の前。OCR の手順、レビュー指摘の対応 |
 | `.agents/rules/git-approval.md` | worktree、commit、push、PR、merge を扱う前 |
 | `.claude/rules/core-rules.md` `.claude/rules/spec-md.md` | 毎回（Claude Code は自動読込）。変更対象別の `.claude/rules/**` は正本マップに従う |
+
+## AI 開発チーム（GPT-6.3 Astra）
+
+複数ステップの機能開発では `.agents/skills/` の `architect` → `builder` → `ui-reviewer`（画面の変更時）→ `qa-verifier` の順に使う。小さな修正では使わない。完了条件は `DONE.md`、節目の記録は `PROGRESS.md` に書く。このファイルの他の規約と食い違うときは、他の規約を優先する。
+
+### 進め方の3原則
+
+- 指摘を受けたとき（On pushback）: 指摘は内容で評価する。自分の判断が妥当なら根拠を示して維持し、不明なら調べ、誤りなら何を誤ったかを認めて直す。
+- 行き詰まったとき（On blockers）: 選んだ方法が障害なら、依頼の範囲内で方法を変えて続ける。指示、適用される方針、技術的な依存が停止を必要とする場合は止まる。一部だけが塞がれたら残りを終え、できなかった内容と理由を報告する。成果物を別のものに差し替える前に確認する。
+- 長時間の作業（On long runs）: 作業中は区切りで短く進捗を伝える。発見や方針変更はすぐ伝える。待つだけで変化がないときは省いてよい。
+
+### 検証コマンド
+
+変更した部分に対応するものを、引き継ぎ前にすべて成功させる。各ディレクトリの `AGENTS.md` や規約がより多くの検査を求める場合は、それも実行する。
+
+- `web/`: `pnpm run lint`、`pnpm run check`、`pnpm run test:unit --run`、`pnpm run build`
+- `dbml-studio/`: `pnpm run check`、`pnpm run test`、`pnpm run build`、`cargo check --manifest-path src-tauri/Cargo.toml`
+
+### 境界（自動で実行しない）
+
+- `.env*`、鍵、トークンなどの秘密情報を読み出して出力しない・コミットしない。
+- staging / 本番のデータベースに接続・操作しない。
+- デプロイ、ストア提出、パッケージ公開を実行しない。
+- main への直接 push と force push をしない。
