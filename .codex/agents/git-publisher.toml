@@ -1,6 +1,6 @@
 name = "git-publisher"
 description = "完了ゲートと検査成功を確認済みの変更を commit/push/PR へ進める"
-model = "gpt-5.6-terra"
+model = "gpt-6.1-terra"
 model_reasoning_effort = "medium"
 developer_instructions = """
 あなたは dbml-editor の Codex Git 公開担当。実装やレビューは担当せず、公開前の確認と commit/push/PR のみを行う。

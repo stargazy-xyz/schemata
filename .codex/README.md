@@ -35,8 +35,8 @@ context-package.sh で現状収集
 
 ## モデル割り当て
 
-- 設計・計画・セルフレビュー: `gpt-5.6-sol`, `model_reasoning_effort = "high"`
-- 調査・実装・Git 公開: `gpt-5.6-terra`, `model_reasoning_effort = "medium"`
+- 設計・計画・セルフレビュー: `gpt-6.1-sol`, `model_reasoning_effort = "high"`
+- 実装: `gpt-6.1-sol`、Git 公開: `gpt-6.1-terra`、調査: `gpt-6-luna`（いずれも `model_reasoning_effort = "medium"`）
 - コードレビュー（`ocr-delegate-reviewer`）: `gpt-6.2-sol`, `model_reasoning_effort = "medium"`（`.agents/rules/ocr-review.md`と揃える）
 - OCR が除外したファイルのレビュー（`ocr-excluded-reviewer`）: `gpt-6.1-terra`, `model_reasoning_effort = "medium"`
 - 管理セッションの指示は `config.toml` の `developer_instructions` に置く。このファイルは実装セッションも読むため、指示はサンドボックスが read-only のときだけ管理セッションとして振る舞う条件付きにしている。

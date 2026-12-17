@@ -1,8 +1,8 @@
 ---
 name: ocr-excluded-reviewer
-description: ocr が除外したファイル（Markdown などの文書、未対応拡張子）の差分を直接読んでレビューする。モデルを Gemini 3.8 Flash / medium に固定するため、OCR の対象外ファイルのレビューは必ずこのエージェントに委譲する
+description: ocr が除外したファイル（Markdown などの文書、未対応拡張子）の差分を直接読んでレビューする。モデルを Gemini 4 Hydrogen / medium に固定するため、OCR の対象外ファイルのレビューは必ずこのエージェントに委譲する
 kind: local
-model: gemini-3.8-flash-medium
+model: gemini-4-hydrogen-medium
 tools:
   - read_file
   - glob
