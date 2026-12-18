@@ -1,5 +1,5 @@
 ---
-description: lint/型検査/テストを一括実行する（詳細手順は workflows/ci-all.md）
+description: lint/型検査/テスト/ビルドを一括実行する（詳細手順は workflows/ci-all.md）
 argument-hint: "[web|studio|all]"
 ---
 # /ci-all
