@@ -13,6 +13,7 @@ cd web
 pnpm run check          # wrangler types + svelte-kit sync + svelte-check（型検査）
 pnpm run lint           # prettier --check + oxlint
 pnpm run test:unit --run
+pnpm run build
 # UI を変更した場合のみ:
 pnpm run test:e2e       # e2e-dev
 ```
@@ -22,6 +23,8 @@ pnpm run test:e2e       # e2e-dev
 cd dbml-studio
 pnpm run check
 pnpm run test
+pnpm run build
+cargo check --manifest-path src-tauri/Cargo.toml
 ```
 
 ## 失敗時の分岐
