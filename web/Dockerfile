@@ -1,4 +1,4 @@
-FROM node:26-bookworm-slim
+FROM node:26.15.1-bookworm-slim
 WORKDIR /app
 # workerd はシステムの CA 証明書が無いと起動に失敗する
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
