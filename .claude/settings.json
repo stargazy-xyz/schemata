@@ -115,9 +115,6 @@
       "Bash(git checkout:*)",
       "Bash(git switch:*)",
       "Bash(git stash:*)",
-      "mcp__claude-code-remote__add_repo"
-    ],
-    "deny": [
       "Bash(wrangler deploy:*)",
       "Bash(pnpm exec wrangler deploy:*)",
       "Bash(drizzle-kit push:*)",
@@ -125,10 +122,14 @@
       "Bash(pnpm run db:push:*)",
       "Bash(pnpm run db:migrate:*)",
       "Bash(rm -rf:*)",
+      "mcp__claude-code-remote__add_repo"
+    ],
+    "deny": [
       "Read(./web/.env)",
       "Read(./web/.env.*)",
       "Read(./.env)",
-      "Read(./.env.*)"
+      "Read(./.env.*)",
+      "Bash(*wrangler*delete*)"
     ]
   },
   "env": {
