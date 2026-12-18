@@ -30,7 +30,7 @@ paths:
 ## DB（Drizzle）
 
 - スキーマの正本は `web/src/lib/server/db/schema.ts`
-- スキーマ変更は `drizzle-kit generate`（マイグレーション生成）を経る。`push` は開発時のみ、本番系へは hook/permissions で防御
+- スキーマ変更は `drizzle-kit generate`（マイグレーション生成）を経る。`push` は開発時のみ。本番・staging を指す接続指定を含むコマンドは `block-db-prod-connection` hook が拒否するが、`drizzle-kit push` / `migrate` 自体は確認なしで実行される
 - スキーマを変更したら `.claude/rules/common/doc-sync.md` に従い関連ドキュメントを同一コミットで更新
 
 ## Svelte/UI

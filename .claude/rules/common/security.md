@@ -33,7 +33,11 @@ paths:
 |---|---|
 | `detect-secrets` | `password=` / `api_key=` 等のハードコードを Edit/Write 時にブロック（env 参照は許可） |
 | `config-protection` | linter/formatter 設定変更を警告 |
-| permissions.deny | `.env*` の Read 禁止、`wrangler deploy` / `drizzle-kit push,migrate` 等の破壊的操作を拒否 |
+| `block-db-prod-connection` | 本番・staging を指す DB 接続文字列・ホスト指定を含むコマンドをブロック |
+| `warn-db-destructive` | DB の破壊的操作の確認を求める |
+| permissions.deny | ルートと `web/` の `.env` / `.env.*` の Read 禁止、`wrangler` の `delete` を含むコマンド（`*wrangler*delete*`）を拒否 |
+
+`wrangler deploy`、`drizzle-kit push` / `migrate`、`pnpm run db:push` / `db:migrate`、`rm -rf` は `permissions.allow` にあり、確認なしで実行される。デプロイは人間の承認を得てから行う。
 
 ## 認証・認可（このプロジェクト固有）
 

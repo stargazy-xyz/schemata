@@ -15,7 +15,7 @@
 
 `BETTER_AUTH_SECRET` は32文字以上のランダム文字列を使う。`AUTH_EMAIL_FROM` は表示名を含まない送信アドレスにし、`web/wrangler.production.jsonc.example` の `EMAIL` binding の `allowed_sender_addresses` と同じ値にする。送信アドレスは Email Service に登録したドメインに属する必要がある。ローカルの `web/wrangler.jsonc` には Email Service binding を設定しない。Wrangler の local simulator はメール本文をログとローカルファイルに保存するため、ローカルでは email magic link を無効にする。環境変数を追加・変更したら `web/.env.example` を同一コミットで更新する。
 
-秘密情報をコードに直書きしないこと。`.env*` の読み取りは permissions.deny で禁止されている。
+秘密情報をコードに直書きしないこと。ルートと `web/` の `.env` / `.env.*` の読み取りは permissions.deny で禁止されている。
 
 `dbml-studio/` の実行時に環境変数はない。リリースビルドの Secrets / Variables は「リリース（dbml-studio）」節を参照。
 
@@ -82,7 +82,7 @@ E2E は e2e-dev（`web/e2e/**/*.e2e.ts`、設定は `web/e2e.config.ts`）。`pn
 | studio ビルド          | `pnpm run tauri:build` / `tauri:build:mac`（`.app`）/ `tauri:build:windows`（`nsis`, `msi`） |
 | Storybook              | `pnpm run storybook`（port 6006）/ `pnpm run build-storybook`                                |
 
-`wrangler deploy` は permissions.deny で防御されている。デプロイは人間の承認を経て実施する。
+`wrangler deploy` は Claude Code の `permissions.allow` にあり、機械的な確認は入らない。デプロイは人間の承認を経て実施する。
 
 ## Git 運用
 

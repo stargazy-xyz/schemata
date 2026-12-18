@@ -69,4 +69,4 @@
 
 Cloudflare Workers 設定（`wrangler.jsonc`）: worker 名 `dblm`、`compatibility_date` `2026-03-19`、`compatibility_flags` に `nodejs_als`、静的アセットは `ASSETS` バインディング。
 
-> `wrangler deploy` および `drizzle-kit push` / `migrate` は hook / permissions.deny で防御されている（`.claude/rules/common/security.md`）。
+> Claude Code では `wrangler deploy` と `drizzle-kit push` / `migrate` は `permissions.allow` にあり、確認なしで実行される。本番・staging を指す DB 接続指定を含むコマンドは hook が拒否する（`.claude/rules/common/security.md`）。
