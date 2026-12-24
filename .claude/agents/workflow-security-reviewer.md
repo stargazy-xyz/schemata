@@ -2,7 +2,7 @@
 name: workflow-security-reviewer
 description: L4のsecurity変更を独立検証するSecurity Reviewer
 tools: Read, Glob, Grep, Bash
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: high
 ---
 

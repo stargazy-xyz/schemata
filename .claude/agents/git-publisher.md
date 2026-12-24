@@ -1,7 +1,7 @@
 ---
 name: git-publisher
 description: セルフレビューと検査が完了した変更を、既存ブランチへコミットし、既存PRの更新または新規PR作成まで担当する。mainからの無断ブランチ作成・切替はしない。
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 tools: Read, Grep, Glob, Bash
 ---

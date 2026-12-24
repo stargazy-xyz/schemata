@@ -1,7 +1,7 @@
 ---
 name: database-reviewer
 description: Drizzle スキーマ・マイグレーション・クエリのレビュー。schema.ts 変更、マイグレーション整合、N+1・インデックス、ドキュメント同期を確認する。DB を触る PR で使う。
-model: claude-opus-5-5
+model: claude-opus-5-6
 effort: high
 tools: Read, Grep, Glob, Bash
 ---

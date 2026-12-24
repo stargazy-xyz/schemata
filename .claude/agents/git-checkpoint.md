@@ -1,7 +1,7 @@
 ---
 name: git-checkpoint
 description: セルフレビューと必要な検査を終えた作業途中の変更を、pushせずに安全な区切りとしてコミットする。PR作成や公開は担当しない。
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 tools: Read, Grep, Glob, Bash
 ---
