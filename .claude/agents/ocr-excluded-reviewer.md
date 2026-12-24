@@ -1,8 +1,8 @@
 ---
 name: ocr-excluded-reviewer
-description: ocr が除外したファイル（Markdown などの文書、未対応拡張子）の差分を直接読んでレビューする。モデルを Claude Sonnet 5.5 / medium に固定するため、OCR の対象外ファイルのレビューは必ずこのエージェントに委譲する
+description: ocr が除外したファイル（Markdown などの文書、未対応拡張子）の差分を直接読んでレビューする。モデルを Claude Sonnet 5.6 / medium に固定するため、OCR の対象外ファイルのレビューは必ずこのエージェントに委譲する
 tools: Read, Glob, Grep, Bash
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 effort: medium
 ---
 
