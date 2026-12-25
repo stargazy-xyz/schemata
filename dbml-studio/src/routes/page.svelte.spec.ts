@@ -162,5 +162,9 @@ describe('studio page', () => {
 
 		await userEvent.tab();
 		await expect.element(helpPanel).toHaveFocus();
+		await page.viewport(320, 800);
+		await expect.element(helpPanel).not.toHaveAttribute('tabindex');
+		await page.viewport(320, 240);
+		await expect.element(helpPanel).toHaveAttribute('tabindex', '0');
 	});
 });
