@@ -2,6 +2,7 @@ import { page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { ComponentProps } from 'svelte';
+import '../../layout.css';
 import { isFileSystemAccessSupported, openDbmlFile } from '#lib/file-system.js';
 import ProjectPage from './+page.svelte';
 
@@ -411,6 +412,58 @@ describe('/projects/[id] page', () => {
 				.toMatchTextContent('ファイルを読み込めませんでした: read failed');
 			// Clearing the value lets the user pick the same file again and fire another change event.
 			expect(input?.value).toBe('');
+		});
+	});
+
+	describe('narrow viewport header and help guide', () => {
+		it('fits a long project name, save status, save button, and help panel inside a 320x240 viewport', async () => {
+			const originalWidth = window.innerWidth;
+			const originalHeight = window.innerHeight;
+			await page.viewport(320, 240);
+			onTestFinished(() => page.viewport(originalWidth, originalHeight));
+
+			const longName = 'project-'.repeat(10);
+			await renderProjectPage(
+				createProject({
+					id: 1,
+					name: longName,
+					dbmlContent: 'Table saved {\n  id integer\n}\n'
+				})
+			);
+
+			const nameElement = page.getByText(longName).element();
+			const statusElement = saveStatus().element();
+			const saveButton = page.getByRole('button', { name: /^保存/ }).element();
+			const helpButton = page.getByRole('button', { name: 'ヘルプ' });
+
+			await expect.element(page.getByText(longName)).toBeVisible();
+			await expect.element(saveStatus()).toBeVisible();
+			await expect.element(page.getByRole('button', { name: /^保存/ })).toBeVisible();
+
+			const nameRect = nameElement.getBoundingClientRect();
+			const statusRect = statusElement.getBoundingClientRect();
+			const saveRect = saveButton.getBoundingClientRect();
+			expect(nameRect.width).toBeGreaterThan(0);
+			expect(statusRect.top).toBeLessThan(nameRect.bottom);
+			expect(nameRect.top).toBeLessThan(statusRect.bottom);
+
+			await helpButton.click();
+			const helpPanel = page.getByRole('region', { name: '操作ガイド' });
+			await expect.element(helpPanel).toBeVisible();
+			const helpRect = helpPanel.element().getBoundingClientRect();
+			for (const rect of [nameRect, statusRect, saveRect, helpRect]) {
+				expect(rect.left).toBeGreaterThanOrEqual(0);
+				expect(rect.top).toBeGreaterThanOrEqual(0);
+				expect(rect.right).toBeLessThanOrEqual(320);
+				expect(rect.bottom).toBeLessThanOrEqual(240);
+			}
+
+			await userEvent.tab();
+			await expect.element(helpPanel).toHaveFocus();
+			await page.viewport(320, 800);
+			await expect.element(helpPanel).not.toHaveAttribute('tabindex');
+			await page.viewport(320, 240);
+			await expect.element(helpPanel).toHaveAttribute('tabindex', '0');
 		});
 	});
 });

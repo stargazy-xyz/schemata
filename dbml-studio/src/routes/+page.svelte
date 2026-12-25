@@ -361,12 +361,15 @@ Table users {
 	</main>
 {:else}
 	<main class="flex h-screen flex-col bg-background text-foreground">
-		<header class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-2 sm:px-3">
+		<header
+			class="relative flex h-12 shrink-0 items-center gap-2 border-b border-border px-2 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1 sm:px-3"
+		>
 			<Button variant="ghost" size="icon" onclick={goHome} aria-label={text.backToStart}>
 				<ArrowLeft />
 			</Button>
-			<span class="min-w-0 truncate text-sm font-medium" title={currentPath ?? currentFileName}
-				>{currentFileName}</span
+			<span
+				class="min-w-0 truncate text-sm font-medium max-sm:flex-1"
+				title={currentPath ?? currentFileName}>{currentFileName}</span
 			>
 			<EditorStatus
 				state={isSaving ? 'saving' : isEdited ? 'unsaved' : 'saved'}
@@ -375,10 +378,11 @@ Table users {
 				errorLabel={text.dbmlError}
 			/>
 
-			<div class="ml-auto flex shrink-0 items-center gap-1">
+			<div class="ml-auto flex shrink-0 items-center gap-1 max-sm:w-full max-sm:justify-end">
 				<Button
 					variant="ghost"
 					size="sm"
+					class="max-sm:px-2"
 					onclick={startNew}
 					disabled={isBusy}
 					aria-label={text.new}
@@ -389,6 +393,7 @@ Table users {
 				<Button
 					variant="ghost"
 					size="sm"
+					class="max-sm:px-2"
 					onclick={openFile}
 					disabled={isBusy}
 					aria-label={text.open}
@@ -399,6 +404,7 @@ Table users {
 				<Button
 					variant="ghost"
 					size="sm"
+					class="max-sm:px-2"
 					onclick={saveFileAs}
 					disabled={isBusy}
 					aria-label={text.saveAs}

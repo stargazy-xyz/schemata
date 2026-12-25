@@ -1,6 +1,7 @@
 import { page, userEvent } from 'vitest/browser';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import './layout.css';
 import { isTauriRuntime, openDbmlFile, saveDbmlFile, saveDbmlFileAs } from '#lib/file-system.js';
 import { LOCALE_STORAGE_KEY } from '#lib/i18n.js';
 import StudioPage from './+page.svelte';
@@ -113,5 +114,57 @@ describe('studio page', () => {
 
 		await expect.element(page.getByText('保存に失敗しました: disk full')).toBeVisible();
 		await expect.element(saveStatus()).toHaveAttribute('data-state', 'unsaved');
+	});
+
+	it('fits a long file name, save status, save button, and help panel inside a 320x240 viewport', async () => {
+		const originalWidth = window.innerWidth;
+		const originalHeight = window.innerHeight;
+		await page.viewport(320, 240);
+		onTestFinished(() => page.viewport(originalWidth, originalHeight));
+
+		const longFileName = `${'schema-'.repeat(10)}long1.dbml`;
+		vi.mocked(isTauriRuntime).mockReturnValue(true);
+		vi.mocked(openDbmlFile).mockResolvedValue({
+			content: 'Table saved {\n  id integer\n}\n',
+			path: `/tmp/${longFileName}`,
+			fileName: longFileName
+		});
+
+		render(StudioPage);
+		await page.getByRole('button', { name: /ファイルを開く/ }).click();
+
+		const nameElement = page.getByText(longFileName).element();
+		const statusElement = saveStatus().element();
+		const saveButton = page.getByRole('button', { name: /^保存/ }).element();
+		const helpButton = page.getByRole('button', { name: 'ヘルプ' });
+
+		await expect.element(page.getByText(longFileName)).toBeVisible();
+		await expect.element(saveStatus()).toBeVisible();
+		await expect.element(page.getByRole('button', { name: /^保存/ })).toBeVisible();
+
+		const nameRect = nameElement.getBoundingClientRect();
+		const statusRect = statusElement.getBoundingClientRect();
+		const saveRect = saveButton.getBoundingClientRect();
+		expect(nameRect.width).toBeGreaterThan(0);
+		expect(statusRect.top).toBeLessThan(nameRect.bottom);
+		expect(nameRect.top).toBeLessThan(statusRect.bottom);
+
+		await helpButton.click();
+		const helpPanel = page.getByRole('region', { name: '操作ガイド' });
+		await expect.element(helpPanel).toBeVisible();
+		const helpRect = helpPanel.element().getBoundingClientRect();
+		for (const rect of [nameRect, statusRect, saveRect, helpRect]) {
+			expect(rect.left).toBeGreaterThanOrEqual(0);
+			expect(rect.top).toBeGreaterThanOrEqual(0);
+			expect(rect.right).toBeLessThanOrEqual(320);
+			expect(rect.bottom).toBeLessThanOrEqual(240);
+		}
+
+		await userEvent.tab();
+		await expect.element(helpPanel).toHaveFocus();
+		await page.viewport(320, 800);
+		await expect.element(helpPanel).not.toHaveAttribute('tabindex');
+		await page.viewport(320, 240);
+		await expect.element(helpPanel).toHaveAttribute('tabindex', '0');
 	});
 });
