@@ -1,8 +1,9 @@
-import { page, userEvent } from 'vitest/browser';
-import { describe, expect, it, vi } from 'vitest';
+import { cdp, page, userEvent } from 'vitest/browser';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { messages, type Locale } from '#lib/i18n.js';
 import type { ThemePreference } from '#lib/theme.js';
+import '../../routes/layout.css';
 const { isTauriRuntime } = vi.hoisted(() => ({ isTauriRuntime: vi.fn(() => false) }));
 
 const { checkForUpdate } = vi.hoisted(() => ({ checkForUpdate: vi.fn() }));
@@ -94,7 +95,6 @@ describe('SettingsDialog', () => {
 		await page.getByRole('heading', { name: messages.ja.settingsTitle }).click();
 		expect(onclose).not.toHaveBeenCalled();
 
-		// コンポーネントテストでは Tailwind を読み込まず背景が全画面にならないため、
 		// イベントの target が背景そのものになるよう直接クリックする。
 		const backdrop = document.querySelector<HTMLElement>('[role="presentation"]');
 		if (!backdrop) throw new Error('Settings backdrop was not rendered');
@@ -120,6 +120,108 @@ describe('SettingsDialog', () => {
 		await expect.element(closeButton).toHaveFocus();
 	});
 
+	it.each<ThemePreference>(['system', 'light', 'dark'])(
+		'wraps initial Shift+Tab and Tab at the checked %s theme radio without escaping',
+		async (themePreference) => {
+			const themeLabel =
+				themePreference === 'system'
+					? messages.ja.systemTheme
+					: themePreference === 'light'
+						? messages.ja.lightTheme
+						: messages.ja.darkTheme;
+			const outsideBefore = document.createElement('button');
+			outsideBefore.textContent = 'before';
+			const outsideAfter = document.createElement('button');
+			outsideAfter.textContent = 'after';
+			document.body.prepend(outsideBefore);
+			renderDialog({ themePreference });
+			document.body.append(outsideAfter);
+
+			try {
+				const dialog = page.getByRole('dialog');
+				const closeButton = page.getByRole('button', {
+					name: messages.ja.closeSettings
+				});
+				const checkedRadio = page.getByRole('radio', { name: themeLabel });
+
+				await expect.element(dialog).toHaveFocus();
+				await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+				await expect.element(checkedRadio).toHaveFocus();
+
+				await userEvent.keyboard('{Tab}');
+				await expect.element(closeButton).toHaveFocus();
+			} finally {
+				outsideBefore.remove();
+				outsideAfter.remove();
+			}
+		}
+	);
+
+	it('shows a focus ring on the theme option focused by keyboard', async () => {
+		renderDialog();
+		const option = page.getByTitle(messages.ja.systemTheme).element();
+		const unfocusedShadow = getComputedStyle(option).boxShadow;
+
+		await expect.element(page.getByRole('dialog')).toHaveFocus();
+		await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+
+		expect(getComputedStyle(option).boxShadow).not.toBe(unfocusedShadow);
+	});
+
+	it('outlines the keyboard-focused theme option in forced colors mode', async () => {
+		const session = cdp();
+		await session.send('Emulation.setEmulatedMedia', {
+			features: [{ name: 'forced-colors', value: 'active' }]
+		});
+		onTestFinished(async () => {
+			await session.send('Emulation.setEmulatedMedia', { features: [] });
+		});
+		renderDialog();
+		const option = page.getByTitle(messages.ja.systemTheme).element();
+
+		await expect.element(page.getByRole('dialog')).toHaveFocus();
+		await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+
+		expect(getComputedStyle(option).outlineStyle).toBe('solid');
+		expect(getComputedStyle(option).outlineWidth).toBe('2px');
+	});
+
+	it('keeps the close button on screen and scrolls the settings at 320x240', async () => {
+		const { innerWidth, innerHeight } = window;
+		await page.viewport(320, 240);
+		onTestFinished(() => page.viewport(innerWidth, innerHeight));
+		renderDialog();
+
+		const dialog = page.getByRole('dialog').element();
+		const close = page.getByRole('button', { name: messages.ja.closeSettings }).element();
+		for (const element of [dialog, close]) {
+			const rect = element.getBoundingClientRect();
+			expect(rect.top).toBeGreaterThanOrEqual(0);
+			expect(rect.left).toBeGreaterThanOrEqual(0);
+			expect(rect.right).toBeLessThanOrEqual(320);
+			expect(rect.bottom).toBeLessThanOrEqual(240);
+		}
+
+		await expect.element(page.getByRole('dialog')).toHaveFocus();
+		await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+		await expect
+			.element(page.getByRole('radio', { name: messages.ja.systemTheme }))
+			.toHaveFocus();
+
+		const option = page.getByTitle(messages.ja.systemTheme).element();
+		const scrollArea = option.closest('.overflow-y-auto');
+		if (!scrollArea) throw new Error('Settings scroll area was not rendered');
+		const optionRect = option.getBoundingClientRect();
+		const scrollRect = scrollArea.getBoundingClientRect();
+		expect(optionRect.width).toBeGreaterThanOrEqual(36);
+		expect(optionRect.height).toBeGreaterThanOrEqual(36);
+		expect(optionRect.top).toBeGreaterThanOrEqual(scrollRect.top);
+		expect(optionRect.left).toBeGreaterThanOrEqual(scrollRect.left);
+		expect(optionRect.right).toBeLessThanOrEqual(scrollRect.right);
+		expect(optionRect.bottom).toBeLessThanOrEqual(scrollRect.bottom);
+		expect(close.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+	});
+
 	it('hides the update section outside the Tauri runtime', async () => {
 		isTauriRuntime.mockReturnValue(false);
 		renderDialog();
@@ -131,12 +233,33 @@ describe('SettingsDialog', () => {
 	});
 
 	it('shows the update section in the Tauri runtime', async () => {
+		const { innerWidth, innerHeight } = window;
+		await page.viewport(320, 240);
+		onTestFinished(() => page.viewport(innerWidth, innerHeight));
 		isTauriRuntime.mockReturnValue(true);
 		renderDialog();
 
+		const updateButton = page.getByRole('button', { name: messages.ja.checkForUpdates });
+		await expect.element(updateButton).toBeInTheDocument();
+
+		await expect.element(page.getByRole('dialog')).toHaveFocus();
+		await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+		await expect.element(updateButton).toHaveFocus();
+
+		const button = updateButton.element();
+		const scrollArea = button.closest('.overflow-y-auto');
+		if (!scrollArea) throw new Error('Settings scroll area was not rendered');
+		const buttonRect = button.getBoundingClientRect();
+		const scrollRect = scrollArea.getBoundingClientRect();
+		expect(buttonRect.top).toBeGreaterThanOrEqual(scrollRect.top);
+		expect(buttonRect.left).toBeGreaterThanOrEqual(scrollRect.left);
+		expect(buttonRect.right).toBeLessThanOrEqual(scrollRect.right);
+		expect(buttonRect.bottom).toBeLessThanOrEqual(scrollRect.bottom);
+
+		await userEvent.keyboard('{Tab}');
 		await expect
-			.element(page.getByRole('button', { name: messages.ja.checkForUpdates }))
-			.toBeInTheDocument();
+			.element(page.getByRole('button', { name: messages.ja.closeSettings }))
+			.toHaveFocus();
 	});
 
 	it('stays open while an update is installing so edits cannot race the restart', async () => {
