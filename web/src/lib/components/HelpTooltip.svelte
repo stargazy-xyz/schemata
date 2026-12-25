@@ -52,7 +52,7 @@
 			role="region"
 			aria-label="操作ガイド"
 			tabindex="0"
-			class="absolute top-full right-0 z-50 mt-2 max-h-[calc(100dvh-6rem)] w-80 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-sm:right-2 max-sm:mt-1 max-sm:max-w-[calc(100%-1rem)]"
+			class="absolute top-full right-0 z-50 mt-2 max-h-[calc(100dvh-6rem)] w-80 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden max-sm:right-2 max-sm:mt-1 max-sm:max-w-[calc(100%-1rem)]"
 		>
 			<h3 class="px-3 pt-2.5 pb-2 text-xs font-medium text-muted-foreground">操作ガイド</h3>
 			<dl class="text-sm">
