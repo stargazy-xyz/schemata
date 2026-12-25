@@ -444,20 +444,19 @@ describe('/projects/[id] page', () => {
 			const statusRect = statusElement.getBoundingClientRect();
 			const saveRect = saveButton.getBoundingClientRect();
 			expect(nameRect.width).toBeGreaterThan(0);
-			expect(nameRect.left).toBeGreaterThanOrEqual(0);
-			expect(nameRect.right).toBeLessThanOrEqual(320);
 			expect(statusRect.top).toBeLessThan(nameRect.bottom);
 			expect(nameRect.top).toBeLessThan(statusRect.bottom);
-			expect(saveRect.left).toBeGreaterThanOrEqual(0);
-			expect(saveRect.right).toBeLessThanOrEqual(320);
 
 			await helpButton.click();
 			const helpPanel = page.getByRole('region', { name: '操作ガイド' });
 			await expect.element(helpPanel).toBeVisible();
 			const helpRect = helpPanel.element().getBoundingClientRect();
-			expect(helpRect.left).toBeGreaterThanOrEqual(0);
-			expect(helpRect.right).toBeLessThanOrEqual(320);
-			expect(helpRect.bottom).toBeLessThanOrEqual(240);
+			for (const rect of [nameRect, statusRect, saveRect, helpRect]) {
+				expect(rect.left).toBeGreaterThanOrEqual(0);
+				expect(rect.top).toBeGreaterThanOrEqual(0);
+				expect(rect.right).toBeLessThanOrEqual(320);
+				expect(rect.bottom).toBeLessThanOrEqual(240);
+			}
 
 			await userEvent.tab();
 			await expect.element(helpPanel).toHaveFocus();
