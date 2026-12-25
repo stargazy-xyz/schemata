@@ -36,7 +36,7 @@
 	});
 </script>
 
-<div class="relative" bind:this={rootElement}>
+<div class="sm:relative" bind:this={rootElement}>
 	<button
 		bind:this={triggerElement}
 		type="button"
@@ -55,7 +55,7 @@
 			id={panelId}
 			role="region"
 			aria-label={text.helpTitle}
-			class="absolute top-full right-0 z-50 mt-2 w-80 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+			class="absolute top-full right-0 z-50 mt-2 max-h-[calc(100dvh-6rem)] w-80 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg max-sm:right-2 max-sm:mt-1 max-sm:max-w-[calc(100%-1rem)]"
 		>
 			<h3 class="px-3 pt-2.5 pb-2 text-xs font-medium text-muted-foreground">{text.helpTitle}</h3>
 			<dl class="text-sm">

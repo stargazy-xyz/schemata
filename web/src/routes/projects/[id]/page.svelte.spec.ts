@@ -2,6 +2,7 @@ import { page, userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { ComponentProps } from 'svelte';
+import '../../layout.css';
 import { isFileSystemAccessSupported, openDbmlFile } from '#lib/file-system.js';
 import ProjectPage from './+page.svelte';
 
@@ -411,6 +412,45 @@ describe('/projects/[id] page', () => {
 				.toMatchTextContent('ファイルを読み込めませんでした: read failed');
 			// Clearing the value lets the user pick the same file again and fire another change event.
 			expect(input?.value).toBe('');
+		});
+	});
+
+	describe('narrow viewport header and help guide', () => {
+		it('fits the project name, save button, and help panel inside a 320px viewport', async () => {
+			const originalWidth = window.innerWidth;
+			const originalHeight = window.innerHeight;
+			await page.viewport(320, 640);
+			onTestFinished(() => page.viewport(originalWidth, originalHeight));
+
+			await renderProjectPage(
+				createProject({
+					id: 1,
+					name: 'Project One',
+					dbmlContent: 'Table saved {\n  id integer\n}\n'
+				})
+			);
+
+			const nameElement = page.getByText('Project One').element();
+			const saveButton = page.getByRole('button', { name: /^保存/ }).element();
+			const helpButton = page.getByRole('button', { name: 'ヘルプ' });
+
+			await expect.element(page.getByText('Project One')).toBeVisible();
+			await expect.element(page.getByRole('button', { name: /^保存/ })).toBeVisible();
+
+			const nameRect = nameElement.getBoundingClientRect();
+			const saveRect = saveButton.getBoundingClientRect();
+			expect(nameRect.width).toBeGreaterThan(0);
+			expect(nameRect.left).toBeGreaterThanOrEqual(0);
+			expect(nameRect.right).toBeLessThanOrEqual(320);
+			expect(saveRect.left).toBeGreaterThanOrEqual(0);
+			expect(saveRect.right).toBeLessThanOrEqual(320);
+
+			await helpButton.click();
+			const helpPanel = page.getByRole('region', { name: '操作ガイド' });
+			await expect.element(helpPanel).toBeVisible();
+			const helpRect = helpPanel.element().getBoundingClientRect();
+			expect(helpRect.left).toBeGreaterThanOrEqual(0);
+			expect(helpRect.right).toBeLessThanOrEqual(320);
 		});
 	});
 });

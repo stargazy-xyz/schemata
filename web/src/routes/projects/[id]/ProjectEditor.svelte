@@ -299,7 +299,9 @@
 	</div>
 {:else}
 	<div class="flex h-screen flex-col bg-background">
-		<header class="flex h-12 shrink-0 items-center gap-2 border-b border-border px-2 sm:px-3">
+		<header
+			class="relative flex h-12 shrink-0 items-center gap-2 border-b border-border px-2 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1 sm:px-3"
+		>
 			<Button href="/projects" variant="ghost" size="icon" aria-label="プロジェクト一覧へ戻る">
 				<ArrowLeft />
 			</Button>
@@ -322,7 +324,7 @@
 				errorLabel="DBMLエラー"
 			/>
 
-			<div class="ml-auto flex shrink-0 items-center gap-1">
+			<div class="ml-auto flex shrink-0 items-center gap-1 max-sm:w-full max-sm:justify-end">
 				{#if fileHandle}
 					<Button
 						variant="ghost"
