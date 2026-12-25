@@ -73,16 +73,22 @@
 		}
 
 		if (event.key !== 'Tab' || !dialog) return;
+		// ラジオグループの Tab 停止位置は選択中の項目だけなので、未選択の項目は端の判定から除く。
 		const focusable = Array.from(
 			dialog.querySelectorAll<HTMLElement>(
 				'button:not([disabled]), input:not([disabled]), select:not([disabled])'
 			)
+		).filter(
+			(element) =>
+				!(element instanceof HTMLInputElement && element.type === 'radio' && !element.checked)
 		);
 		const first = focusable[0];
 		const last = focusable.at(-1);
 		if (!first || !last) return;
 
-		if (event.shiftKey && document.activeElement === first) {
+		// 開いた直後はダイアログ自体にフォーカスがあり、逆順で進むと背面へ出てしまう。
+		const atStart = document.activeElement === first || document.activeElement === dialog;
+		if (event.shiftKey && atStart) {
 			event.preventDefault();
 			last.focus();
 		} else if (!event.shiftKey && document.activeElement === last) {
@@ -110,15 +116,15 @@
 >
 	<div
 		bind:this={dialog}
-		class="w-full max-w-xl rounded-lg border border-border bg-card shadow-xl"
+		class="flex max-h-full w-full max-w-xl flex-col rounded-lg border border-border bg-card shadow-xl"
 		role="dialog"
 		aria-modal="true"
 		aria-labelledby="settings-dialog-title"
 		tabindex="-1"
 		onkeydown={handleKeydown}
 	>
-		<section class="p-6">
-			<div class="mb-6 flex items-center justify-between gap-4">
+		<section class="flex min-h-0 flex-col">
+			<div class="flex shrink-0 items-center justify-between gap-4 p-6">
 				<h2 id="settings-dialog-title" class="text-lg font-semibold">{text.settingsTitle}</h2>
 				<button
 					type="button"
@@ -131,56 +137,58 @@
 				</button>
 			</div>
 
-			<div class="divide-y divide-border border-y border-border">
-				<div class="flex min-h-28 items-center justify-between gap-6 py-5">
-					<label class="text-sm font-medium" for="settings-locale">{text.language}</label>
-					<select
-						id="settings-locale"
-						class="h-10 min-w-44 rounded-md border border-input bg-background px-3 text-sm"
-						value={locale}
-						onchange={changeLocale}
-					>
-						{#each LOCALES as supportedLocale (supportedLocale)}
-							<option value={supportedLocale}>{messages[supportedLocale].languageName}</option>
-						{/each}
-					</select>
-				</div>
-
-				<div class="flex min-h-28 items-center justify-between gap-6 py-5">
-					<span id="settings-theme-label" class="text-sm font-medium">{text.theme}</span>
-					<div
-						class="inline-flex rounded-xl bg-muted p-1"
-						role="radiogroup"
-						aria-labelledby="settings-theme-label"
-					>
-						{#each themeOptions as option (option.preference)}
-							{@const Icon = option.icon}
-							<label
-								class="cursor-pointer rounded-lg p-2 text-muted-foreground transition-colors hover:text-foreground has-[:checked]:bg-background has-[:checked]:text-foreground has-[:checked]:shadow-sm"
-								title={option.label(text)}
-							>
-								<input
-									type="radio"
-									class="sr-only"
-									name="theme"
-									value={option.preference}
-									checked={themePreference === option.preference}
-									aria-label={option.label(text)}
-									onchange={changeTheme}
-								/>
-								<Icon class="size-5" aria-hidden="true" />
-							</label>
-						{/each}
+			<div class="min-h-0 overflow-y-auto px-6 pb-6">
+				<div class="divide-y divide-border border-y border-border">
+					<div class="flex min-h-28 items-center justify-between gap-6 py-5">
+						<label class="text-sm font-medium" for="settings-locale">{text.language}</label>
+						<select
+							id="settings-locale"
+							class="h-10 min-w-44 rounded-md border border-input bg-background px-3 text-sm"
+							value={locale}
+							onchange={changeLocale}
+						>
+							{#each LOCALES as supportedLocale (supportedLocale)}
+								<option value={supportedLocale}>{messages[supportedLocale].languageName}</option>
+							{/each}
+						</select>
 					</div>
-				</div>
 
-				{#if isTauriRuntime()}
-					<UpdateSection
-						{locale}
-						confirmInstall={confirmUpdateInstall}
-						oninstallingchange={(installing) => (isInstalling = installing)}
-					/>
-				{/if}
+					<div class="flex min-h-28 items-center justify-between gap-6 py-5">
+						<span id="settings-theme-label" class="text-sm font-medium">{text.theme}</span>
+						<div
+							class="inline-flex rounded-xl bg-muted p-1"
+							role="radiogroup"
+							aria-labelledby="settings-theme-label"
+						>
+							{#each themeOptions as option (option.preference)}
+								{@const Icon = option.icon}
+								<label
+									class="relative cursor-pointer rounded-lg p-2 text-muted-foreground transition-colors hover:text-foreground has-[:checked]:bg-background has-[:checked]:text-foreground has-[:checked]:shadow-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring forced-colors:has-[:focus-visible]:outline-2"
+									title={option.label(text)}
+								>
+									<input
+										type="radio"
+										class="absolute inset-0 size-full cursor-pointer opacity-0"
+										name="theme"
+										value={option.preference}
+										checked={themePreference === option.preference}
+										aria-label={option.label(text)}
+										onchange={changeTheme}
+									/>
+									<Icon class="size-5" aria-hidden="true" />
+								</label>
+							{/each}
+						</div>
+					</div>
+
+					{#if isTauriRuntime()}
+						<UpdateSection
+							{locale}
+							confirmInstall={confirmUpdateInstall}
+							oninstallingchange={(installing) => (isInstalling = installing)}
+						/>
+					{/if}
+				</div>
 			</div>
 		</section>
 	</div>
