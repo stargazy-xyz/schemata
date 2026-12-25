@@ -367,8 +367,9 @@ Table users {
 			<Button variant="ghost" size="icon" onclick={goHome} aria-label={text.backToStart}>
 				<ArrowLeft />
 			</Button>
-			<span class="min-w-0 truncate text-sm font-medium" title={currentPath ?? currentFileName}
-				>{currentFileName}</span
+			<span
+				class="min-w-0 truncate text-sm font-medium max-sm:flex-1"
+				title={currentPath ?? currentFileName}>{currentFileName}</span
 			>
 			<EditorStatus
 				state={isSaving ? 'saving' : isEdited ? 'unsaved' : 'saved'}

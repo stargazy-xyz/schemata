@@ -305,7 +305,10 @@
 			<Button href="/projects" variant="ghost" size="icon" aria-label="プロジェクト一覧へ戻る">
 				<ArrowLeft />
 			</Button>
-			<nav aria-label="パンくずリスト" class="flex min-w-0 items-center gap-1.5 text-sm">
+			<nav
+				aria-label="パンくずリスト"
+				class="flex min-w-0 items-center gap-1.5 text-sm max-sm:flex-1"
+			>
 				<a
 					href="/projects"
 					class="hidden shrink-0 rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:inline"

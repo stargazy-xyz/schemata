@@ -116,34 +116,40 @@ describe('studio page', () => {
 		await expect.element(saveStatus()).toHaveAttribute('data-state', 'unsaved');
 	});
 
-	it('fits the file name, save button, and help panel inside a 320px viewport', async () => {
+	it('fits a long file name, save status, save button, and help panel inside a 320x240 viewport', async () => {
 		const originalWidth = window.innerWidth;
 		const originalHeight = window.innerHeight;
-		await page.viewport(320, 640);
+		await page.viewport(320, 240);
 		onTestFinished(() => page.viewport(originalWidth, originalHeight));
 
+		const longFileName = `${'schema-'.repeat(10)}long1.dbml`;
 		vi.mocked(isTauriRuntime).mockReturnValue(true);
 		vi.mocked(openDbmlFile).mockResolvedValue({
 			content: 'Table saved {\n  id integer\n}\n',
-			path: '/tmp/schema.dbml',
-			fileName: 'schema.dbml'
+			path: `/tmp/${longFileName}`,
+			fileName: longFileName
 		});
 
 		render(StudioPage);
 		await page.getByRole('button', { name: /ファイルを開く/ }).click();
 
-		const nameElement = page.getByText('schema.dbml').element();
+		const nameElement = page.getByText(longFileName).element();
+		const statusElement = saveStatus().element();
 		const saveButton = page.getByRole('button', { name: /^保存/ }).element();
 		const helpButton = page.getByRole('button', { name: 'ヘルプ' });
 
-		await expect.element(page.getByText('schema.dbml')).toBeVisible();
+		await expect.element(page.getByText(longFileName)).toBeVisible();
+		await expect.element(saveStatus()).toBeVisible();
 		await expect.element(page.getByRole('button', { name: /^保存/ })).toBeVisible();
 
 		const nameRect = nameElement.getBoundingClientRect();
+		const statusRect = statusElement.getBoundingClientRect();
 		const saveRect = saveButton.getBoundingClientRect();
 		expect(nameRect.width).toBeGreaterThan(0);
 		expect(nameRect.left).toBeGreaterThanOrEqual(0);
 		expect(nameRect.right).toBeLessThanOrEqual(320);
+		expect(statusRect.top).toBeLessThan(nameRect.bottom);
+		expect(nameRect.top).toBeLessThan(statusRect.bottom);
 		expect(saveRect.left).toBeGreaterThanOrEqual(0);
 		expect(saveRect.right).toBeLessThanOrEqual(320);
 
@@ -153,5 +159,9 @@ describe('studio page', () => {
 		const helpRect = helpPanel.element().getBoundingClientRect();
 		expect(helpRect.left).toBeGreaterThanOrEqual(0);
 		expect(helpRect.right).toBeLessThanOrEqual(320);
+		expect(helpRect.bottom).toBeLessThanOrEqual(240);
+
+		await userEvent.tab();
+		await expect.element(helpPanel).toHaveFocus();
 	});
 });
