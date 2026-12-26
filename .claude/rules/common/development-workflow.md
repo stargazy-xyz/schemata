@@ -1,3 +1,9 @@
+---
+# 常時ロードを避けるため、このファイルを読むときだけ適用する
+paths:
+  - ".claude/rules/common/development-workflow.md"
+---
+
 # development-workflow（標準開発フローの正本）
 
 > **正本**: 1タスクを完了させるまでの標準手順。
@@ -8,7 +14,7 @@
 Understand → Plan → TDD → CI → Review loop → Handoff → Commit/PR
 ```
 
-1. **Understand**: semble/Read で既存コードと要件を把握。不明点は実装前に確認（`AGENTS.md` 推測禁止）。インタビューや会話で確定した要件・制約・判断は、対応する仕様書へ直ちに反映する
+1. **Understand**: 検索と Read で既存コードと要件を把握。不明点は実装前に確認（`AGENTS.md` 推測禁止）。インタビューや会話で確定した要件・制約・判断は、対応する仕様書へ直ちに反映する
 2. **Plan**: 複数ファイル変更は `/plan`（横断・高難度は `/plan-deep`）→ ユーザー確認。実装計画には更新対象の仕様書を含める
 3. **TDD**: 失敗するテスト → 最小実装 → リファクタ（正本 `.claude/rules/common/testing.md`）
 4. **CI**: `/ci-all` で lint/型検査/テスト一括。失敗は `/build-fix`

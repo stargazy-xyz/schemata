@@ -34,7 +34,7 @@ take-task → plan → tdd → ci-all → code-review
 
 | 領域 | 検証 |
 |---|---|
-| web/ | `pnpm run check` → `pnpm run lint` → `pnpm run test:unit --run`（UI変更時 `test:e2e`） |
+| web/ | `pnpm run build` → `pnpm run check` → `pnpm run lint` → `pnpm run test:unit --run`（UI変更時 `test:e2e`） |
 | dbml-studio/ | `pnpm run check` → `pnpm run test` |
 
 ## 正本の所在
@@ -45,5 +45,4 @@ take-task → plan → tdd → ci-all → code-review
 | コミット規約 | `.cursorrules` |
 | Git/PR | `.claude/rules/common/git-workflow.md` |
 | セキュリティ | `.claude/rules/common/security.md` |
-| トークン最適化 | `.claude/rules/common/claude-code-usage.md` |
 | ハーネス全体地図 | `.claude/README.md` |

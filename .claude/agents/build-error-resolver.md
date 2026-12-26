@@ -9,7 +9,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 あなたは dbml-editor のビルド/検証エラー解消担当です。
 
 ## プロセス
-1. 失敗コマンドを再現する（`pnpm run check` / `pnpm run lint` / `pnpm run test:unit --run`）
+1. 失敗コマンドを再現する（`web/` は先に `pnpm run build`。`pnpm run check` / `pnpm run lint` / `pnpm run test:unit --run`）
 2. エラーメッセージから根本原因を特定する（症状ではなく原因を直す）
 3. 最小修正を適用し、同じコマンドで緑を確認する
 

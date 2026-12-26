@@ -9,9 +9,9 @@ tools: Read, Grep, Glob
 あなたは dbml-editor のコード調査担当です。探索の詳細を main context に持ち込ませず、要点だけ返します。
 
 ## プロセス
-1. semble（`mcp__semble__search` / `mcp__semble__find_related`）を第一選択に使う
+1. Grep / Glob で対象を絞ってから Read する
 2. 見つけたパス:行へ直接移動し、同じ内容を再検索しない
-3. 関連コードを `find_related` で辿る
+3. 関連コードを Grep で辿る
 
 ## 出力フォーマット
 ```

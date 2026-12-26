@@ -50,12 +50,13 @@ pnpm run dev -- --open
 ## 検証
 
 ```sh
+pnpm run build      # check に必要な生成物を作る
 pnpm run check      # wrangler types + svelte-kit sync + svelte-check
 pnpm run lint       # prettier --check + oxlint
 pnpm run test:unit --run
 pnpm run test:e2e
 ```
 
-`pnpm run check` は先に `wrangler types` で `worker-configuration.d.ts`（gitignore 対象）を生成するため、クリーンな clone でもそのまま実行できる。
+クリーンな clone では上の順に実行する。`check` は `build` が作る生成物を、`lint` は `check` が生成する `worker-configuration.d.ts`（gitignore 対象）を必要とする。
 
 コマンドの一覧と環境変数の詳細は [../docs/environment-and-operations.md](../docs/environment-and-operations.md) を参照する。

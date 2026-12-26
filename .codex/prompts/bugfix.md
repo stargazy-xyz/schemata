@@ -11,7 +11,7 @@
 5. 触ってよい範囲: <path(s)>
 6. 触ってはいけない範囲: 公開API・データ形式・<他path>
 7. テストコマンド:
-   cd web && pnpm run check && pnpm run test:unit --run
+   cd web && pnpm run build && pnpm run check && pnpm run test:unit --run
 8. 最終報告: 原因 / 修正 / 再発テスト名 / 検証結果
 9. 完了条件チェックリスト:
    [ ] 再発テストが追加され、修正前は失敗・修正後は成功 — 証拠: <spec名>

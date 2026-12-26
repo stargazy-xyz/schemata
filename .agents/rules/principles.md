@@ -9,7 +9,6 @@ AGENTS.md の常時必須ダイジェストの全文。どの変更でも作業�
 | 実装規約全般 | `AGENTS.md`（入口とダイジェスト）と `.agents/rules/`（各規則の本文） |
 | コミット規約 | `.cursorrules` |
 | Git / ブランチ / PR 手順 | `.claude/rules/common/git-workflow.md` |
-| コード検索ツール選択 | `.claude/rules/common/code-search.md` |
 | セキュリティ・認証監査 | `.claude/rules/common/security.md` |
 | ドキュメント同期 | `.claude/rules/common/doc-sync.md` |
 | UI/UX デザインスキル適用 | `.claude/rules/common/ui-design.md` |

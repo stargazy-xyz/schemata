@@ -1,3 +1,9 @@
+---
+# 常時ロードを避けるため、このファイルを読むときだけ適用する
+paths:
+  - ".claude/rules/common/code-review.md"
+---
+
 # code-review（レビュー手順と完了ゲートの正本）
 
 > **正本**: リスク区分、reviewer の起動、完了ゲート、サイクル上限。観点・重大度・指摘書式は `REVIEW.md` が正本。入口は `/code-review`。

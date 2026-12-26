@@ -9,6 +9,7 @@
 - 推測で実装しない。不明点は確認し、既存コードを読んでから変更する。
 - スコープを超えない。指示された範囲だけ変更し、linter・型検査・整形などの設定ファイルは指示なく変更しない。
 - 複数ファイルにまたがる変更は計画を作成して確認を得る。3 ファイル超・新機能・DB スキーマ変更は必ず計画フェーズを挟む。
+- ブランチを切る・実装に着手する前に `git fetch origin` し、最新の `origin/main` から切る。ブランチ名は `<tool>/<topic>`。
 - push・新規 PR 作成・merge は人間の承認を得てから行う（コミットは承認不要。merge は自動で行わず人間が判断する）。
 - `--no-verify`、保護ブランチ（`main` / `master` / `develop`）への直接 push、force push は行わない。
 - 本番・staging の DB 接続は常に行わない。破壊的な DB 操作は内容を説明して明示許可を得てから行う。
@@ -49,7 +50,7 @@
 
 変更した部分に対応するものを、引き継ぎ前にすべて成功させる。各ディレクトリの `AGENTS.md` や規約がより多くの検査を求める場合は、それも実行する。
 
-- `web/`: `pnpm run lint`、`pnpm run check`、`pnpm run test:unit --run`、`pnpm run build`
+- `web/`: `pnpm run build`、`pnpm run check`、`pnpm run lint`、`pnpm run test:unit --run`（この順。clone 直後は build が作る生成物がないと check が、check が作る型がないと lint が失敗する）
 - `dbml-studio/`: `pnpm run check`、`pnpm run test`、`pnpm run build`、`cargo check --manifest-path src-tauri/Cargo.toml`
 
 ### 境界（自動で実行しない）

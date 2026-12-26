@@ -7,5 +7,5 @@
 - 出力は「事実 + path:line」に絞る。全文貼り付けをしない
 
 ## よく使う
-- semble（`search` / `find_related`）、`find-docs`、Svelte MCP
+- Grep / Glob、`find-docs`、Svelte MCP
 - 調査結果には必ず「次に使うべきコマンド/エージェント」を添える

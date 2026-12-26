@@ -32,4 +32,4 @@ paths:
 ## 検証
 
 - UI 変更時のスクリーンショット・コンテナ内検証は `.agents/rules/testing-verification.md`が正本
-- 変更後は 対象テスト → `pnpm run check` → `pnpm run lint` → 全テスト、がすべて成功していること
+- 変更後は 対象テスト → （`web/` のみ `pnpm run build`）→ `pnpm run check` → `pnpm run lint` → 全テスト、がすべて成功していること
