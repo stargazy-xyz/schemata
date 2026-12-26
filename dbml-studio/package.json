@@ -32,7 +32,7 @@
     "@codemirror/view": "^6.44.4",
     "@dbml/core": "^13.1.1",
     "@lezer/highlight": "^1.2.5",
-    "@lucide/svelte": "^1.95.0",
+    "@lucide/svelte": "^1.96.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-fs": "^2.8.0",
@@ -42,7 +42,7 @@
     "clsx": "^2.1.1",
     "codemirror": "^6.0.2",
     "tailwind-merge": "^3.7.3",
-    "tailwind-variants": "^4.1.0"
+    "tailwind-variants": "^4.2.0"
   },
   "devDependencies": {
     "@e2e-dev/web": "0.17.2",
