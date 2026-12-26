@@ -17,7 +17,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 - バグ修正には再発テストを必ず付ける
 - 認可・入力検証・データ更新は正常系と拒否/失敗系の両方を書く
 - Svelte を書いたら `svelte-autofixer` を問題ゼロまで実行する
-- 実装後: `pnpm run check` → `pnpm run lint` → 対象テスト を実行して緑を確認する
+- 実装後: （`web/` は先に `pnpm run build`）`pnpm run check` → `pnpm run lint` → 対象テスト を実行して緑を確認する
 
 ## 出力フォーマット
 ```

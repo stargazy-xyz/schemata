@@ -10,7 +10,7 @@
 4. **実施内容**: 変更するファイルパスを明示。「良い感じに」「適宜」などの曖昧表現を禁止
 5. **触ってよい範囲**: 変更を許可するパス
 6. **触ってはいけない範囲**: 変更禁止のパス・公開API・データ形式
-7. **テストコマンド**: そのまま実行できる形（例 `cd web && pnpm run check && pnpm run test:unit --run`）
+7. **テストコマンド**: そのまま実行できる形（例 `cd web && pnpm run build && pnpm run check && pnpm run test:unit --run`）
 8. **最終報告内容**: handoff で書くべき項目
 9. **完了条件チェックリスト（最重要）**: 各項目に「証拠の在り処」を併記
    - 例: `[ ] 招待重複を拒否する — 証拠: members.spec.ts の "rejects duplicate invite"`

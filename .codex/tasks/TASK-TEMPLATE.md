@@ -19,7 +19,7 @@
 
 ## テストコマンド（完了条件）
 ```bash
-cd web && pnpm run check && pnpm run lint && pnpm run test:unit --run
+cd web && pnpm run build && pnpm run check && pnpm run lint && pnpm run test:unit --run
 ```
 
 ## 完了条件チェックリスト（各項目に証拠の在り処を併記）

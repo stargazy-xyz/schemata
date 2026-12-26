@@ -56,7 +56,7 @@ pnpm run tauri:dev
 | `web/`         | `pnpm run check` | `pnpm run lint` / `pnpm run format` | `pnpm run test:unit --run` / `pnpm run test:e2e` / `pnpm run test`（両方） |
 | `dbml-studio/` | `pnpm run check` | なし（lint・整形スクリプト未設定）  | `pnpm run test` / `pnpm run test:e2e`                                      |
 
-コード変更後は **対象テスト → `pnpm run check` → `pnpm run lint` → 全テスト** をすべて通す。UI を変更した場合は日本語フォントを確認したうえで Playwright のスクリーンショットを撮る。
+コード変更後は **対象テスト → `pnpm run build`（`web/` は `check` に必要な生成物を作る） → `pnpm run check` → `pnpm run lint` → 全テスト** をすべて通す。UI を変更した場合は日本語フォントを確認したうえで Playwright のスクリーンショットを撮る。
 
 ### テスト構成（web/）
 

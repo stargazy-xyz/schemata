@@ -30,6 +30,6 @@ feat: 組織メンバー招待フローを追加
 
 ## 変更後検証（ローカル CI 相当・必須）
 
-- `web/` 変更時: `pnpm run check` → `pnpm run lint` → `pnpm run test:unit --run`
+- `web/` 変更時: `pnpm run build` → `pnpm run check` → `pnpm run lint` → `pnpm run test:unit --run`
 - `dbml-studio/` 変更時: `pnpm run check` → `pnpm run test`
 - 詳細は `.claude/rules/common/testing.md`

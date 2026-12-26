@@ -34,7 +34,7 @@ take-task → plan → tdd → ci-all → code-review
 
 | 領域 | 検証 |
 |---|---|
-| web/ | `pnpm run check` → `pnpm run lint` → `pnpm run test:unit --run`（UI変更時 `test:e2e`） |
+| web/ | `pnpm run build` → `pnpm run check` → `pnpm run lint` → `pnpm run test:unit --run`（UI変更時 `test:e2e`） |
 | dbml-studio/ | `pnpm run check` → `pnpm run test` |
 
 ## 正本の所在
