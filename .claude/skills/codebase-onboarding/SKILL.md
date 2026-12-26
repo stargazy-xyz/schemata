@@ -4,7 +4,7 @@ description: dbml-editor のコードベースに素早く入るためのオン�
 ---
 
 > ## ⚠️ dbml-editor 固有ガイダンス（最優先）
-> コード検索は **semble MCP を第一選択**（`.claude/rules/common/code-search.md`）。まず semble、次に Read。
+> コードは検索で対象を絞ってから Read する。
 
 ## リポジトリ地図
 
@@ -30,5 +30,5 @@ description: dbml-editor のコードベースに素早く入るためのオン�
 ## 入り方
 1. `AGENTS.md` を読む（実装規約の正本）
 2. `AGENTS.md` の表で条件に当てはまる `.agents/rules/*.md` と、変更対象に応じた `.claude/rules/**` の該当ファイル
-3. 対象コードを semble で特定して Read
+3. 対象コードを検索で特定して Read
 4. Svelte/SvelteKit は Svelte MCP（`list-sections` → `get-documentation`）

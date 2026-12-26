@@ -49,7 +49,7 @@
 
 変更した部分に対応するものを、引き継ぎ前にすべて成功させる。各ディレクトリの `AGENTS.md` や規約がより多くの検査を求める場合は、それも実行する。
 
-- `web/`: `pnpm run lint`、`pnpm run check`、`pnpm run test:unit --run`、`pnpm run build`
+- `web/`: `pnpm run build`、`pnpm run check`、`pnpm run lint`、`pnpm run test:unit --run`（この順。clone 直後は build が作る生成物がないと check が、check が作る型がないと lint が失敗する）
 - `dbml-studio/`: `pnpm run check`、`pnpm run test`、`pnpm run build`、`cargo check --manifest-path src-tauri/Cargo.toml`
 
 ### 境界（自動で実行しない）

@@ -45,5 +45,4 @@ take-task → plan → tdd → ci-all → code-review
 | コミット規約 | `.cursorrules` |
 | Git/PR | `.claude/rules/common/git-workflow.md` |
 | セキュリティ | `.claude/rules/common/security.md` |
-| トークン最適化 | `.claude/rules/common/claude-code-usage.md` |
 | ハーネス全体地図 | `.claude/README.md` |

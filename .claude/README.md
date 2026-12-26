@@ -6,13 +6,13 @@ dbml-editor のエージェントハーネス。入口は `CLAUDE.md`（正本�
 
 - **jq**（hooks が JSON 解析に使用。ブロック系 hook は jq 未導入・入力 JSON 不正・予期しない異常終了のとき exit 2 で拒否する（fail-closed）。警告系 hook は skip する）
 - **pnpm**（パッケージマネージャ・統一）
-- semble MCP（コード検索・第一選択）/ Svelte MCP（Svelte ドキュメント）
+- Svelte MCP（Svelte ドキュメント）
 
 ## ディレクトリ
 
 | パス | 内容 | 数 |
 |---|---|---|
-| `rules/common/` | 横断規約の正本 | 11 |
+| `rules/common/` | 横断規約の正本 | 9 |
 | `rules/svelte/` `rules/typescript/` | スタック別規約 | 2 |
 | `hooks/` | ガードレール（PreToolUse/PostToolUse）。共有ライブラリは `hooks/lib/`、シェルテストは `hooks/tests/`（`bash .claude/hooks/tests/run-all.sh`） | 11 |
 | `agents/` | subagent 定義（設計/レビューは Opus、実装/検査/公開は Sonnet 5.6 medium） | 14 |

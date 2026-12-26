@@ -8,4 +8,4 @@
 
 ## よく使う
 - `/plan` `/tdd` `/ci-all` `/code-review` `/pr`
-- 検索は semble 第一選択、Svelte は Svelte MCP
+- Svelte は Svelte MCP

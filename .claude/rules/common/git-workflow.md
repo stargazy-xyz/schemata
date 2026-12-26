@@ -1,3 +1,9 @@
+---
+# 常時ロードを避けるため、このファイルを読むときだけ適用する
+paths:
+  - ".claude/rules/common/git-workflow.md"
+---
+
 # git-workflow（Git / ブランチ / PR 手順の正本）
 
 > **正本**: ブランチ戦略・PR 手順・hook による防御。コミットメッセージ形式は `.cursorrules`。
