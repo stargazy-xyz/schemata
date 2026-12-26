@@ -95,6 +95,15 @@ check $H 2 $'echo a\\\\\\\\\ngit push -f origin main'
 check $H 2 $'echo a\\\\\\\n  git push -f origin main'
 check $H 0 $'echo a\\\\\\\ngit status'
 
+# オプションや refspec を引用符で囲んで書いた形
+HOOK_CWD="$REPO/on-feature" check $H 2 'git push "--force" origin main'
+HOOK_CWD="$REPO/on-feature" check $H 2 "git push '-f' origin main"
+HOOK_CWD="$REPO/on-feature" check $H 2 'git push -f origin "main"'
+HOOK_CWD="$REPO/on-feature" check $H 2 'git push origin "+main"'
+HOOK_CWD="$REPO/on-feature" check $H 2 'git "push" --force origin main'
+HOOK_CWD="$REPO/on-feature" check $H 0 'git push "--force" origin "feature/x"'
+HOOK_CWD="$REPO/on-feature" check $H 0 'git commit -m "push --force to main"'
+
 check_fail_closed_without_jq $H
 run_hook_raw $H 'not json'
 expect_rc 2 "$H: 不正 JSON は rc=2"
