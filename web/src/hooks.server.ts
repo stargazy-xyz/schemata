@@ -44,8 +44,15 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 	}
 
 	let session: Awaited<ReturnType<typeof auth.api.getSession>> = null;
+	// セッションの延長や失効で発行される Cookie は、応答に付けないとブラウザに届かない。
+	let sessionCookies: string[] = [];
 	try {
-		session = await auth.api.getSession({ headers: event.request.headers });
+		const result = await auth.api.getSession({
+			headers: event.request.headers,
+			returnHeaders: true
+		});
+		session = result.response;
+		sessionCookies = result.headers.getSetCookie();
 	} catch (error) {
 		console.error('Failed to resolve the Better Auth session', error);
 	}
@@ -59,7 +66,23 @@ const handleAuth: Handle = async ({ event, resolve }) => {
 			}
 		: null;
 
-	return svelteKitHandler({ auth, event, resolve, building });
+	const response = await svelteKitHandler({ auth, event, resolve, building });
+	return prependCookies(response, sessionCookies);
 };
+
+/** Adds cookies ahead of the response's own ones, so that a later sign-in or sign-out still wins. */
+function prependCookies(response: Response, cookies: string[]): Response {
+	if (cookies.length === 0) return response;
+	const headers = new Headers(response.headers);
+	headers.delete('set-cookie');
+	for (const cookie of [...cookies, ...response.headers.getSetCookie()]) {
+		headers.append('set-cookie', cookie);
+	}
+	return new Response(response.body, {
+		status: response.status,
+		statusText: response.statusText,
+		headers
+	});
+}
 
 export const handle: Handle = sequence(handleDatabase, handleAuth, handleParaglide);
