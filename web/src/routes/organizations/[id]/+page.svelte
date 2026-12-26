@@ -99,7 +99,7 @@
 				<CardHeader>
 					<CardTitle class="text-base text-destructive">組織の削除</CardTitle>
 					<CardDescription>
-						この操作は元に戻せません。組織に紐づくすべてのプロジェクトも削除されます。
+						この操作は元に戻せません。所属メンバー全員の個人プロジェクトもすべて削除されます。
 					</CardDescription>
 				</CardHeader>
 				<CardContent class="pt-0">

@@ -4,7 +4,7 @@ export const SAVE_FAILED_MESSAGE = '保存に失敗しました。時間をお�
 export const SESSION_EXPIRED_MESSAGE =
 	'保存できませんでした。ログインの有効期限が切れた可能性があります。再度ログインしてから保存してください。';
 
-export type SaveOutcome = { saved: true } | { saved: false; message: string };
+export type SaveOutcome = { saved: true; version?: number } | { saved: false; message: string };
 
 /**
  * Interprets the result of the project `save` form action.
@@ -12,8 +12,10 @@ export type SaveOutcome = { saved: true } | { saved: false; message: string };
  */
 export function interpretSaveResult(result: ActionResult): SaveOutcome {
 	switch (result.type) {
-		case 'success':
-			return { saved: true };
+		case 'success': {
+			const version: unknown = result.data?.version;
+			return typeof version === 'number' ? { saved: true, version } : { saved: true };
+		}
 		case 'failure': {
 			const error: unknown = result.data?.error;
 			return {
