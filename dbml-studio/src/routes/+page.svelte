@@ -443,9 +443,9 @@ Table users {
 
 		{@render errorBanner()}
 
-		{#if !validation.valid}
+		{#if !validation.valid && activePanel === 'diagram'}
 			<div
-				class="border-b border-warning/35 bg-warning/10 px-4 py-2 font-mono text-xs text-foreground"
+				class="md:hidden border-b border-warning/35 bg-warning/10 px-4 py-2 font-mono text-xs text-foreground"
 				role="alert"
 				aria-live="assertive"
 			>
@@ -480,6 +480,8 @@ Table users {
 		>
 			{#snippet start()}
 				<DbmlCodeEditor
+					{validation}
+					{locale}
 					value={content}
 					onchange={(value) => (content = value)}
 					label={text.editor}

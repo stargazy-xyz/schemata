@@ -6,6 +6,7 @@
 		ArrowLeft,
 		ChevronRight,
 		Download,
+		Ellipsis,
 		FilePlus2,
 		FolderOpen,
 		HardDriveUpload,
@@ -48,6 +49,29 @@
 	let saveError = $state<string | null>(null);
 	let hasStarted = $state(!!initialContent);
 	let activePanel = $state<'editor' | 'diagram'>('editor');
+	let visibleArea = $state<{ height: number; top: number }>();
+	let tabletSplit = $state(false);
+	let toolsOpen = $state(false);
+	let toolsElement = $state<HTMLDivElement>();
+	let toolsButton = $state<HTMLButtonElement>();
+	const toolsId = $props.id();
+	const panels = [
+		{ panel: 'editor', label: 'コード' },
+		{ panel: 'diagram', label: 'ER 図' }
+	] as const;
+
+	function closeOutsideTools(event: Event) {
+		if (toolsOpen && event.target instanceof Node && !toolsElement?.contains(event.target)) {
+			toolsOpen = false;
+		}
+	}
+
+	function closeTools() {
+		if (!toolsOpen) return;
+		toolsOpen = false;
+		toolsButton?.focus();
+	}
+
 	let fileInput = $state<HTMLInputElement>();
 	let fileHandle = $state<FileSystemFileHandle | null>(null);
 	let splitRatio = $state(DEFAULT_SPLIT_RATIO);
@@ -76,12 +100,38 @@
 	}
 
 	onMount(() => {
+		const narrowScreen = window.matchMedia('(width < 48rem)');
+		const viewport = window.visualViewport;
+		function fitVisibleArea() {
+			// キーボード表示で可視領域だけが縮む場合に追従する。ページ拡大はブラウザに任せる。
+			visibleArea =
+				narrowScreen.matches &&
+				viewport &&
+				viewport.scale === 1 &&
+				viewport.height < window.innerHeight
+					? { height: viewport.height, top: viewport.offsetTop }
+					: undefined;
+		}
+		fitVisibleArea();
+		viewport?.addEventListener('resize', fitVisibleArea);
+		viewport?.addEventListener('scroll', fitVisibleArea);
+		function resetLayout() {
+			fitVisibleArea();
+			toolsOpen = false;
+			if (narrowScreen.matches) tabletSplit = false;
+		}
+		narrowScreen.addEventListener('change', resetLayout);
 		shortcutLabel = saveShortcutLabel(navigator.platform);
 		try {
 			splitRatio = parseStoredSplitRatio(localStorage.getItem(SPLIT_RATIO_STORAGE_KEY));
 		} catch {
 			splitRatio = DEFAULT_SPLIT_RATIO;
 		}
+		return () => {
+			narrowScreen.removeEventListener('change', resetLayout);
+			viewport?.removeEventListener('resize', fitVisibleArea);
+			viewport?.removeEventListener('scroll', fitVisibleArea);
+		};
 	});
 
 	function changeSplitRatio(ratio: number) {
@@ -94,6 +144,14 @@
 	}
 
 	function handleWindowKeydown(event: KeyboardEvent) {
+		if (
+			event.key === 'Escape' &&
+			toolsOpen &&
+			!toolsElement?.querySelector('[aria-expanded="true"][aria-label="ヘルプ"]')
+		) {
+			closeTools();
+			return;
+		}
 		if (!hasStarted || !isSaveShortcut(event)) return;
 		event.preventDefault();
 		if (isEdited && !isSaving) save();
@@ -183,6 +241,7 @@
 
 	async function overwriteLocalFile() {
 		if (!fileHandle || !validation.valid) return;
+		closeTools();
 		isOverwriting = true;
 		overwriteError = null;
 		try {
@@ -195,6 +254,7 @@
 	}
 
 	function download() {
+		closeTools();
 		const blob = new Blob([content], { type: 'text/plain' });
 		const url = URL.createObjectURL(blob);
 		const a = document.createElement('a');
@@ -213,7 +273,12 @@
 	}
 </script>
 
-<svelte:window onkeydown={handleWindowKeydown} onbeforeunload={handleBeforeUnload} />
+<svelte:window
+	onpointerdown={closeOutsideTools}
+	onfocusin={closeOutsideTools}
+	onkeydown={handleWindowKeydown}
+	onbeforeunload={handleBeforeUnload}
+/>
 <svelte:head><title>{project.name} — DBML Editor</title></svelte:head>
 
 {#snippet errorBanner()}
@@ -238,7 +303,13 @@
 {#if !hasStarted}
 	<div class="flex min-h-screen flex-col bg-background">
 		<header class="flex h-12 items-center gap-2 border-b border-border px-3">
-			<Button href="/projects" variant="ghost" size="icon" aria-label="プロジェクト一覧へ戻る">
+			<Button
+				href="/projects"
+				variant="ghost"
+				size="icon"
+				class="shrink-0 max-lg:size-11"
+				aria-label="プロジェクト一覧へ戻る"
+			>
 				<ArrowLeft />
 			</Button>
 			<span class="truncate text-sm font-medium">{project.name}</span>
@@ -298,25 +369,35 @@
 		</main>
 	</div>
 {:else}
-	<div class="flex h-screen flex-col bg-background">
+	<div
+		class="flex h-dvh flex-col bg-background {visibleArea ? 'fixed inset-x-0' : ''}"
+		style:height={visibleArea ? `${visibleArea.height}px` : undefined}
+		style:top={visibleArea ? `${visibleArea.top}px` : undefined}
+	>
 		<header
-			class="relative flex h-12 shrink-0 items-center gap-2 border-b border-border px-2 max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-1 sm:px-3"
+			class="relative flex h-14 shrink-0 items-center gap-1 border-b border-border px-1 md:gap-2 md:px-3 lg:h-12"
 		>
-			<Button href="/projects" variant="ghost" size="icon" aria-label="プロジェクト一覧へ戻る">
+			<Button
+				href="/projects"
+				variant="ghost"
+				size="icon"
+				class="shrink-0 max-lg:size-11"
+				aria-label="プロジェクト一覧へ戻る"
+			>
 				<ArrowLeft />
 			</Button>
 			<nav
 				aria-label="パンくずリスト"
-				class="flex min-w-0 items-center gap-1.5 text-sm max-sm:flex-1"
+				class="flex min-w-0 items-center gap-1.5 text-sm max-md:flex-1"
 			>
 				<a
 					href="/projects"
-					class="hidden shrink-0 rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:inline"
+					class="hidden shrink-0 rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:inline"
 				>
 					プロジェクト
 				</a>
 				<ChevronRight
-					class="hidden size-3.5 shrink-0 text-muted-foreground sm:block"
+					class="hidden size-3.5 shrink-0 text-muted-foreground md:block"
 					aria-hidden="true"
 				/>
 				<span class="truncate font-medium" aria-current="page">{project.name}</span>
@@ -327,41 +408,63 @@
 				errorLabel="DBMLエラー"
 			/>
 
-			<div class="ml-auto flex shrink-0 items-center gap-1 max-sm:w-full max-sm:justify-end">
-				{#if fileHandle}
-					<Button
-						variant="ghost"
-						size="sm"
-						onclick={overwriteLocalFile}
-						disabled={!validation.valid || isOverwriting}
-						title={validation.error
-							? `バリデーションエラー: ${validation.error}`
-							: 'ローカルファイルを上書き'}
-						aria-label={validation.error
-							? `ファイル上書き（バリデーションエラー: ${validation.error}）`
-							: 'ローカルファイルを上書き'}
-						data-testid="overwrite-button"
+			<div class="ml-auto flex shrink-0 items-center gap-1">
+				<div bind:this={toolsElement} class="max-md:order-last">
+					<button
+						bind:this={toolsButton}
+						type="button"
+						class="flex size-11 items-center justify-center rounded-md hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent md:hidden"
+						aria-label="その他の操作"
+						aria-expanded={toolsOpen}
+						aria-controls={toolsId}
+						onclick={() => (toolsOpen = !toolsOpen)}
 					>
-						<HardDriveUpload />
-						<span class="hidden lg:inline">{isOverwriting ? '上書き中…' : 'ファイル上書き'}</span>
-					</Button>
-				{/if}
-				<Button variant="ghost" size="sm" onclick={download} aria-label="DBMLをダウンロード">
-					<Download />
-					<span class="hidden lg:inline">ダウンロード</span>
-				</Button>
-				<HelpTooltip />
-				<ThemeToggle />
+						<Ellipsis class="size-5" />
+					</button>
+					<div
+						id={toolsId}
+						class="items-center gap-1 max-md:absolute max-md:inset-x-1 max-md:top-full max-md:z-40 max-md:justify-end max-md:rounded-lg max-md:border max-md:border-border max-md:bg-popover max-md:p-1 max-md:shadow-md max-md:[&_[role=region]]:max-h-[calc(100dvh-8rem)] max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11 {toolsOpen
+							? 'flex'
+							: 'hidden md:flex'}"
+					>
+						{#if fileHandle}
+							<Button
+								variant="ghost"
+								size="sm"
+								onclick={overwriteLocalFile}
+								disabled={!validation.valid || isOverwriting}
+								title={validation.error
+									? `バリデーションエラー: ${validation.error}`
+									: 'ローカルファイルを上書き'}
+								aria-label={validation.error
+									? `ファイル上書き（バリデーションエラー: ${validation.error}）`
+									: 'ローカルファイルを上書き'}
+								data-testid="overwrite-button"
+							>
+								<HardDriveUpload />
+								<span class="hidden lg:inline">
+									{isOverwriting ? '上書き中…' : 'ファイル上書き'}
+								</span>
+							</Button>
+						{/if}
+						<Button variant="ghost" size="sm" onclick={download} aria-label="DBMLをダウンロード">
+							<Download />
+							<span class="hidden lg:inline">ダウンロード</span>
+						</Button>
+						<HelpTooltip />
+						<ThemeToggle />
+					</div>
+				</div>
 				<Button
 					size="sm"
-					class="ml-1"
+					class="ml-1 max-lg:h-11 max-lg:min-w-14"
 					onclick={save}
 					disabled={!isEdited || isSaving}
 					aria-keyshortcuts="Meta+S Control+S"
 				>
 					{isSaving ? '保存中…' : '保存'}
 					<kbd
-						class="hidden rounded border border-primary-foreground/25 px-1 font-sans text-[10px] leading-4 opacity-80 sm:inline"
+						class="hidden rounded border border-primary-foreground/25 px-1 font-sans text-[10px] leading-4 opacity-80 md:inline"
 					>
 						{shortcutLabel}
 					</kbd>
@@ -371,33 +474,52 @@
 
 		{@render errorBanner()}
 
-		<div class="border-b border-border p-1.5 md:hidden">
+		<div
+			class="shrink-0 border-border p-1.5 max-md:order-last max-md:border-t max-md:pb-[max(0.375rem,env(safe-area-inset-bottom))] md:border-b lg:hidden"
+		>
 			<div
-				class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1"
+				class="mx-auto grid max-w-md grid-cols-2 gap-1 rounded-lg bg-muted p-1 md:grid-cols-3"
 				role="group"
 				aria-label="表示切替"
 			>
-				{#each [{ panel: 'editor', label: 'コード' }, { panel: 'diagram', label: '図' }] as const as option (option.panel)}
+				{#each panels as option (option.panel)}
 					<button
 						type="button"
-						aria-pressed={activePanel === option.panel}
-						onclick={() => (activePanel = option.panel)}
-						class="rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-background aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-xs"
+						aria-pressed={activePanel === option.panel && !tabletSplit}
+						onclick={() => {
+							activePanel = option.panel;
+							tabletSplit = false;
+						}}
+						class="h-11 rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-background aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-xs"
 					>
 						{option.label}
 					</button>
 				{/each}
+				<button
+					type="button"
+					aria-pressed={tabletSplit}
+					onclick={() => (tabletSplit = true)}
+					class="hidden h-11 rounded-md px-3 text-sm text-muted-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-background aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-xs md:block"
+				>
+					分割
+				</button>
 			</div>
 		</div>
 
 		<SplitPane
+			{tabletSplit}
 			ratio={splitRatio}
 			onratiochange={changeSplitRatio}
 			separatorLabel="エディタとダイアグラムの幅を調整"
 			mobilePane={activePanel === 'editor' ? 'start' : 'end'}
 		>
 			{#snippet start()}
-				<DbmlCodeEditor value={content} onchange={(v) => (content = v)} label="DBMLコード" />
+				<DbmlCodeEditor
+					{validation}
+					value={content}
+					onchange={(v) => (content = v)}
+					label="DBMLコード"
+				/>
 			{/snippet}
 			{#snippet end()}
 				<DbmlDiagram dbml={content} onchange={(v) => (content = v)} darkMode={theme.isDark} />

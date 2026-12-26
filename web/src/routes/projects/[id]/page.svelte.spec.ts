@@ -150,6 +150,7 @@ describe('/projects/[id] page', () => {
 		);
 
 		await page.getByRole('button', { name: /ファイルを開く/ }).click();
+		if (window.innerWidth < 768) await page.getByRole('button', { name: 'その他の操作' }).click();
 		await expect.element(page.getByTestId('overwrite-button')).toBeVisible();
 
 		await screen.rerender(
@@ -416,6 +417,75 @@ describe('/projects/[id] page', () => {
 	});
 
 	describe('narrow viewport header and help guide', () => {
+		it('keeps the mobile toolbar above the keyboard and ignores pinch zoom', async () => {
+			const width = window.innerWidth;
+			const height = window.innerHeight;
+			await page.viewport(390, 844);
+			const viewport = window.visualViewport;
+			if (!viewport) throw new Error('VisualViewport is required in Chromium');
+			const visibleHeight = vi.spyOn(viewport, 'height', 'get').mockReturnValue(844);
+			const offset = vi.spyOn(viewport, 'offsetTop', 'get').mockReturnValue(0);
+			const scale = vi.spyOn(viewport, 'scale', 'get').mockReturnValue(1);
+			onTestFinished(() => {
+				visibleHeight.mockRestore();
+				offset.mockRestore();
+				scale.mockRestore();
+				return page.viewport(width, height);
+			});
+			await renderProjectPage(createProject({ dbmlContent: 'Table saved {\n id integer\n}' }));
+			const toolbar = page.getByRole('group', { name: '表示切替' });
+			const bottom = () => toolbar.element().getBoundingClientRect().bottom;
+			visibleHeight.mockReturnValue(410);
+			viewport.dispatchEvent(new Event('resize'));
+			await expect.poll(bottom).toBeLessThanOrEqual(410);
+			offset.mockReturnValue(60);
+			viewport.dispatchEvent(new Event('scroll'));
+			await expect.poll(bottom).toBeGreaterThan(440);
+			expect(bottom()).toBeLessThanOrEqual(470);
+			visibleHeight.mockReturnValue(844);
+			offset.mockReturnValue(0);
+			viewport.dispatchEvent(new Event('resize'));
+			await expect.poll(bottom).toBeGreaterThan(800);
+			scale.mockReturnValue(2);
+			visibleHeight.mockReturnValue(422);
+			viewport.dispatchEvent(new Event('resize'));
+			await new Promise(requestAnimationFrame);
+			expect(bottom()).toBeGreaterThan(800);
+		});
+
+		it('switches between single views and split without losing the preferred ratio', async () => {
+			const width = window.innerWidth;
+			const height = window.innerHeight;
+			const previous = localStorage.getItem('editorSplitRatio');
+			onTestFinished(() => {
+				if (previous === null) localStorage.removeItem('editorSplitRatio');
+				else localStorage.setItem('editorSplitRatio', previous);
+				return page.viewport(width, height);
+			});
+			localStorage.setItem('editorSplitRatio', '0.45');
+			await page.viewport(390, 844);
+			await renderProjectPage(createProject({ dbmlContent: 'Table saved {\n id integer\n}' }));
+			const code = page.getByRole('button', { name: 'コード', exact: true });
+			const diagram = page.getByRole('button', { name: 'ER 図', exact: true });
+			const editor = page.getByRole('textbox', { name: 'DBMLコード' });
+			const divider = page.getByRole('separator', { name: 'エディタとダイアグラムの幅を調整' });
+			expect(code.element().getBoundingClientRect().top).toBeGreaterThan(770);
+			expect(diagram.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+			await diagram.click();
+			expect(editor.elements()).toHaveLength(0);
+			await page.viewport(768, 820);
+			await page.getByRole('button', { name: '分割', exact: true }).click();
+			await expect.element(divider).toHaveAttribute('aria-valuenow', '45');
+			await expect.element(editor).toBeVisible();
+			await code.click();
+			expect(divider.elements()).toHaveLength(0);
+			await page.viewport(1366, 820);
+			await expect.element(divider).toBeVisible();
+			await expect.element(divider).toHaveAttribute('aria-valuenow', '45');
+			await divider.dblClick();
+			await expect.element(divider).toHaveAttribute('aria-valuenow', '50');
+		});
+
 		it('fits a long project name, save status, save button, and help panel inside a 320x240 viewport', async () => {
 			const originalWidth = window.innerWidth;
 			const originalHeight = window.innerHeight;
@@ -447,6 +517,15 @@ describe('/projects/[id] page', () => {
 			expect(statusRect.top).toBeLessThan(nameRect.bottom);
 			expect(nameRect.top).toBeLessThan(statusRect.bottom);
 
+			const more = page.getByRole('button', { name: 'その他の操作' });
+			expect(saveRect.height).toBeGreaterThanOrEqual(44);
+			expect(statusElement.lastElementChild?.getBoundingClientRect().width).toBeGreaterThan(10);
+			await more.click();
+			await expect.element(helpButton).toBeVisible();
+			await userEvent.keyboard('{Escape}');
+			await expect.element(more).toHaveFocus();
+			await expect.element(more).toHaveAttribute('aria-expanded', 'false');
+			await more.click();
 			await helpButton.click();
 			const helpPanel = page.getByRole('region', { name: '操作ガイド' });
 			await expect.element(helpPanel).toBeVisible();

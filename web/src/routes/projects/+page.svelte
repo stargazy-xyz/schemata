@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import {
@@ -18,16 +19,26 @@
 
 	let showForm = $state(false);
 	let projectName = $state('');
+	let hasProjects = $derived(data.projects.length > 0);
+
+	async function toggleCreation(open: boolean) {
+		showForm = open;
+		await tick();
+		document.getElementById(open ? 'project-name' : 'create-project')?.focus();
+	}
 </script>
 
 <main class="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
-	<PageHeader title="プロジェクト一覧" description="{data.user.name}さんのプロジェクト">
-		{#snippet actions()}
-			<Button onclick={() => (showForm = true)}>
-				<Plus aria-hidden="true" />新規プロジェクト
-			</Button>
-		{/snippet}
-	</PageHeader>
+	{#snippet createAction()}
+		<Button id="create-project" class="max-md:min-h-11" onclick={() => toggleCreation(true)}>
+			<Plus aria-hidden="true" />新規プロジェクト
+		</Button>
+	{/snippet}
+	<PageHeader
+		title="プロジェクト一覧"
+		description="{data.user.name}さんのプロジェクト"
+		actions={hasProjects && !showForm ? createAction : undefined}
+	/>
 
 	<div class="mt-8 space-y-6">
 		{#if showForm}
@@ -45,13 +56,14 @@
 					<form
 						method="POST"
 						action="?/create"
-						use:enhance
+						{@attach enhance()}
 						class="flex flex-col gap-3 sm:flex-row sm:items-end"
 					>
 						<div class="flex-1 space-y-1.5">
 							<Label for="project-name">プロジェクト名</Label>
 							<Input
 								id="project-name"
+								class="max-md:min-h-11 max-md:text-base"
 								name="name"
 								type="text"
 								value={projectName}
@@ -61,8 +73,13 @@
 							/>
 						</div>
 						<div class="flex gap-2">
-							<Button type="submit">作成</Button>
-							<Button type="button" variant="outline" onclick={() => (showForm = false)}>
+							<Button type="submit" class="max-md:min-h-11">作成</Button>
+							<Button
+								type="button"
+								variant="outline"
+								class="max-md:min-h-11"
+								onclick={() => toggleCreation(false)}
+							>
 								キャンセル
 							</Button>
 						</div>
@@ -71,7 +88,7 @@
 			</Card>
 		{/if}
 
-		{#if data.projects.length === 0}
+		{#if !hasProjects && !showForm}
 			<div
 				class="flex flex-col items-center justify-center rounded-xl border border-dashed border-border px-6 py-16 text-center"
 			>
@@ -84,11 +101,15 @@
 				<p class="mt-1 text-sm text-muted-foreground">
 					DBMLでスキーマを設計するプロジェクトを作成しましょう。
 				</p>
-				<Button class="mt-5" onclick={() => (showForm = true)}>
+				<Button
+					id="create-project"
+					class="mt-5 max-md:min-h-11"
+					onclick={() => toggleCreation(true)}
+				>
 					<Plus aria-hidden="true" />最初のプロジェクトを作成
 				</Button>
 			</div>
-		{:else}
+		{:else if hasProjects}
 			<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 				{#each data.projects as proj (proj.id)}
 					<li>

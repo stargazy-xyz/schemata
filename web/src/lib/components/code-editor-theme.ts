@@ -22,6 +22,10 @@ const editorChrome = EditorView.theme({
 	'&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection':
 		{ backgroundColor: 'color-mix(in oklch, var(--color-primary) 22%, transparent)' },
 	'.cm-activeLine': { backgroundColor: 'color-mix(in oklch, var(--color-muted) 70%, transparent)' },
+	'.cm-line.cm-dbml-error': {
+		backgroundColor: 'color-mix(in oklch, var(--color-destructive) 12%, transparent)',
+		boxShadow: 'inset 3px 0 var(--color-destructive)'
+	},
 	'.cm-gutters': {
 		backgroundColor: 'var(--color-card)',
 		color: 'var(--color-muted-foreground)',

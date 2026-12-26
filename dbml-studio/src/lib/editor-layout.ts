@@ -1,5 +1,5 @@
 export const SPLIT_RATIO_STORAGE_KEY = 'editorSplitRatio';
-export const DEFAULT_SPLIT_RATIO = 0.5;
+export const DEFAULT_SPLIT_RATIO = 0.37;
 export const MIN_SPLIT_RATIO = 0.2;
 export const MAX_SPLIT_RATIO = 0.8;
 export const SPLIT_RATIO_KEYBOARD_STEP = 0.05;

@@ -27,13 +27,13 @@
 		data-state={state}
 	>
 		<span class="size-1.5 rounded-full {dotClass[state]}" aria-hidden="true"></span>
-		<span class="max-sm:sr-only {state === 'unsaved' ? 'text-foreground' : ''}">
+		<span class={state === 'unsaved' ? 'text-foreground' : ''}>
 			{labels[state]}
 		</span>
 	</span>
 	{#if hasError}
 		<span
-			class="inline-flex items-center rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 font-medium text-destructive"
+			class="inline-flex items-center rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 font-medium text-destructive max-md:sr-only"
 		>
 			{errorLabel}
 		</span>

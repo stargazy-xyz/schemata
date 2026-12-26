@@ -17,7 +17,8 @@
 		removeTableFromDbml
 	} from './dbml-diagram-mutation';
 	import { diagramPalette, zoomPercent, zoomViewBox } from './diagram-palette';
-	import { Maximize, Minus, Plus } from '@lucide/svelte';
+	import { fitDiagram, moveDiagram, type TouchPoint } from './diagram-viewport';
+	import { LocateFixed, Maximize, Minus, Plus } from '@lucide/svelte';
 
 	interface Props {
 		dbml: string;
@@ -173,6 +174,10 @@
 		| null;
 
 	let selection = $state<Selection>(null);
+	let navigationEl = $state<HTMLDivElement>();
+	let selectedTableId = $derived(
+		selection?.type === 'table' && getTableById(selection.tableId) ? selection.tableId : ''
+	);
 	let selectedLabel = $derived.by(() => {
 		if (selection?.type !== 'table') return '';
 		const table = getTableById(selection.tableId);
@@ -250,7 +255,8 @@
 	// Clear selection when clicking outside the diagram container
 	$effect(() => {
 		const onMouseDown = (e: MouseEvent) => {
-			if (selection && containerEl && !containerEl.contains(e.target as Node)) {
+			if (!(e.target instanceof Node) || navigationEl?.contains(e.target)) return;
+			if (selection && containerEl && !containerEl.contains(e.target)) {
 				selection = null;
 			}
 		};
@@ -265,6 +271,93 @@
 			x: viewBox.x + ((clientX - rect.left) / rect.width) * viewBox.w,
 			y: viewBox.y + ((clientY - rect.top) / rect.height) * viewBox.h
 		};
+	}
+
+	let initialFramePending = true;
+	$effect(() => {
+		if (!initialFramePending || !viewBox.w || !parsed.tables.length || !containerEl) return;
+		const { clientWidth, clientHeight } = containerEl;
+		if (!clientWidth || !clientHeight) return;
+		initialFramePending = false;
+		const fitted = fitDiagram(parsed.tables, clientWidth, clientHeight);
+		// 狭い領域や大きなスキーマは、文字が小さくなりすぎないよう等倍で開く。
+		if (clientWidth >= 540 && fitted.w > clientWidth && fitted.w <= clientWidth * 1.8) {
+			viewBox = fitted;
+		}
+	});
+
+	function showAllTables() {
+		if (!containerEl || !parsed.tables.length) return;
+		viewBox = fitDiagram(parsed.tables, containerEl.clientWidth, containerEl.clientHeight);
+	}
+
+	function stepTable(event: KeyboardEvent & { currentTarget: HTMLSelectElement }) {
+		if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing)
+			return;
+		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+		// macOS では矢印キーで選択肢が開く。Space と修飾キー付きの操作はブラウザに任せる。
+		event.preventDefault();
+		const picker = event.currentTarget;
+		const direction = event.key === 'ArrowDown' ? 1 : -1;
+		const next = Math.max(1, Math.min(picker.length - 1, picker.selectedIndex + direction));
+		jumpToTable(picker.options[next].value);
+	}
+
+	function jumpToTable(tableId: string) {
+		const table = getTableById(tableId);
+		if (!containerEl || !table) return;
+		const { clientWidth: w, clientHeight: h } = containerEl;
+		viewBox = {
+			x: table.x + (table.width - w) / 2,
+			y: table.y + Math.min((table.height - h) / 2, -16),
+			w,
+			h
+		};
+		selection = { type: 'table', tableId };
+	}
+
+	const touches = new Map<number, TouchPoint>();
+	let touchDrag: { id: string; start: TouchPoint; x: number; y: number } | undefined;
+
+	function touchPoint(event: PointerEvent, element: HTMLElement): TouchPoint {
+		const rect = element.getBoundingClientRect();
+		return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+	}
+
+	function startTouch(event: PointerEvent) {
+		if (event.pointerType !== 'touch' || !containerEl) return;
+		if (event.target instanceof Element && event.target.closest('button, [role="group"]')) return;
+		const point = touchPoint(event, containerEl);
+		touches.set(event.pointerId, point);
+		const id = event.target instanceof SVGElement ? event.target.dataset.tableId : undefined;
+		const table = id && getTableById(id);
+		touchDrag =
+			touches.size === 1 && id && table ? { id, start: point, x: table.x, y: table.y } : undefined;
+	}
+
+	function moveTouch(event: PointerEvent) {
+		const from = touches.get(event.pointerId);
+		if (!from || !containerEl?.clientWidth) return;
+		const to = touchPoint(event, containerEl);
+		touches.set(event.pointerId, to);
+		if (touches.size > 2) return;
+		if (touchDrag) {
+			const dx = to.x - touchDrag.start.x;
+			const dy = to.y - touchDrag.start.y;
+			if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+			const scale = viewBox.w / containerEl.clientWidth;
+			tablePositions = {
+				...tablePositions,
+				[touchDrag.id]: { x: touchDrag.x + dx * scale, y: touchDrag.y + dy * scale }
+			};
+			return;
+		}
+		const anchor = [...touches.values()].find((point) => point !== to);
+		viewBox = moveDiagram(viewBox, containerEl.clientWidth, from, to, anchor);
+	}
+
+	function endTouch(event: PointerEvent) {
+		if (touches.delete(event.pointerId)) touchDrag = undefined;
 	}
 
 	function zoomFromControls(factor: number) {
@@ -594,17 +687,62 @@
 	}
 </script>
 
+{#if parsed.tables.length}
+	<div
+		bind:this={navigationEl}
+		class="flex h-14 items-center gap-2 border-b border-border bg-background px-3"
+	>
+		<select
+			aria-label={text.jumpToTable}
+			class="h-11 max-w-full min-w-0 flex-1 truncate rounded-md border border-input bg-background px-2 text-base focus-visible:ring-2 focus-visible:ring-ring md:h-9 md:text-sm pointer-coarse:h-11"
+			onkeydown={stepTable}
+			bind:value={() => selectedTableId, jumpToTable}
+		>
+			<option value="" disabled>{text.jumpToTable}</option>
+			{#each parsed.tables as table (tableKey(table.schema, table.name))}
+				<option
+					value={tableKey(table.schema, table.name)}
+					label={tableLabel(table.schema, table.name)}
+				></option>
+			{/each}
+		</select>
+		<button
+			type="button"
+			aria-label={selectedLabel ? `${text.jumpToTable}: ${selectedLabel}` : text.jumpToTable}
+			title={text.jumpToTable}
+			class="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 md:size-9 pointer-coarse:size-11"
+			disabled={!selectedTableId}
+			onclick={() => jumpToTable(selectedTableId)}
+		>
+			<LocateFixed class="size-4" />
+		</button>
+		<button
+			type="button"
+			class="h-11 shrink-0 rounded-md bg-accent px-3 text-sm font-medium text-accent-foreground hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring md:h-9 pointer-coarse:h-11"
+			onclick={showAllTables}
+		>
+			{text.fitDiagram}
+		</button>
+	</div>
+{/if}
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
 	bind:this={containerEl}
-	class="relative h-full w-full overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+	class="relative {parsed.tables.length
+		? 'h-[calc(100%-3.5rem)]'
+		: 'h-full'} w-full overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
 	style={canvasStyle}
 	role="application"
 	tabindex="0"
 	aria-label={text.diagram}
 	aria-describedby="diagram-keyboard-help"
 	aria-keyshortcuts="ArrowDown ArrowRight ArrowUp ArrowLeft Home End Delete Backspace Escape"
+	onpointerdown={startTouch}
+	onpointermove={moveTouch}
+	onpointerup={endTouch}
+	onpointercancel={endTouch}
 	onwheel={handleWheel}
 	onmousedown={handleMouseDown}
 	onmousemove={handleMouseMove}
@@ -659,6 +797,7 @@
 		</div>
 	{:else}
 		<svg
+			class="touch-none"
 			width="100%"
 			height="100%"
 			viewBox="{viewBox.x} {viewBox.y} {viewBox.w} {viewBox.h}"
@@ -669,7 +808,7 @@
 					: 'default'}"
 		>
 			<!-- Relationship lines -->
-			{#each parsed.refs as ref}
+			{#each parsed.refs as ref (ref)}
 				{@const path = computeRefPath(ref)}
 				{@const refId = `${tableLabel(ref.fromSchema, ref.fromTable)}.${ref.fromField}-${tableLabel(ref.toSchema, ref.toTable)}.${ref.toField}`}
 				{@const isSelected =
@@ -719,7 +858,7 @@
 			{/if}
 
 			<!-- Tables -->
-			{#each parsed.tables as table, tableIndex}
+			{#each parsed.tables as table, tableIndex (tableKey(table.schema, table.name))}
 				{@const tableId = tableKey(table.schema, table.name)}
 				{@const label = tableLabel(table.schema, table.name)}
 				{@const isTableSelected = selection?.type === 'table' && selection.tableId === tableId}
@@ -763,6 +902,7 @@
 							height={HEADER_HEIGHT}
 							fill={colors.tableHeaderBg}
 							style="cursor: grab"
+							data-table-id={tableId}
 							data-testid={`table-header-${label}`}
 							onmousedown={(e) => handleTableHeaderMouseDown(e, tableId)}
 						/>
@@ -798,7 +938,7 @@
 					</text>
 
 					<!-- Fields -->
-					{#each table.fields as field, i}
+					{#each table.fields as field, i (field.name)}
 						{@const fy = table.y + HEADER_HEIGHT + i * ROW_HEIGHT}
 						{@const isHovered =
 							hoveredField?.table === tableId && hoveredField?.field === field.name}
@@ -1010,7 +1150,7 @@
 							Note
 						</text>
 						<!-- Note text lines -->
-						{#each noteLines as line, li}
+						{#each noteLines as line, li (li)}
 							<text
 								x={noteX + 8}
 								y={noteY + 18 + (li + 1) * 16}
@@ -1089,7 +1229,7 @@
 					>
 						{truncateText(noteTooltip.fieldType, 16)}
 					</text>
-					{#each noteLines as line, index}
+					{#each noteLines as line, index (index)}
 						<text
 							data-testid={`note-tooltip-note-${index}`}
 							x={noteTooltip.x + 10}
@@ -1117,19 +1257,19 @@
 		>
 			<button
 				type="button"
-				class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				class="inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:size-8 pointer-coarse:size-11"
 				onclick={() => zoomFromControls(1.25)}
 				aria-label={text.zoomOut}
 				title={text.zoomOut}
 			>
 				<Minus class="size-4" />
 			</button>
-			<span class="w-11 text-center font-mono text-xs text-muted-foreground tabular-nums"
-				>{zoomLevel}%</span
-			>
+			<span class="w-11 text-center font-mono text-xs text-muted-foreground tabular-nums">
+				{zoomLevel}%
+			</span>
 			<button
 				type="button"
-				class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				class="inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:size-8 pointer-coarse:size-11"
 				onclick={() => zoomFromControls(0.8)}
 				aria-label={text.zoomIn}
 				title={text.zoomIn}
@@ -1139,7 +1279,7 @@
 			<span class="mx-0.5 h-4 w-px bg-border" aria-hidden="true"></span>
 			<button
 				type="button"
-				class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				class="inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:size-8 pointer-coarse:size-11"
 				onclick={resetView}
 				aria-label={text.resetZoom}
 				title={text.resetZoom}
