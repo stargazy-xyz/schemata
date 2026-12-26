@@ -526,3 +526,79 @@ Table b.posts {
 		expect(onchange.mock.calls[0][0]).toContain('Ref: b.posts.user_id > b.users.id');
 	});
 });
+
+describe('DbmlDiagram viewport controls', () => {
+	it('fits all tables and jumps to a selected table at native scale', async () => {
+		const dbml = DBML_WITH_MULTIPLE_TABLES + '\nTable third_table {\n  id int\n}';
+		render(DbmlDiagram, { dbml });
+		await waitForTwoFrames();
+		const svg = document.querySelector('[role="application"] svg[viewBox]');
+		const picker = document.querySelector('select[aria-label="テーブルへ移動"]');
+		expect(picker).toBeInstanceOf(HTMLSelectElement);
+		if (!(svg instanceof SVGSVGElement) || !(picker instanceof HTMLSelectElement))
+			throw new Error();
+		const fit = page.getByRole('button', { name: '全体表示' });
+		await fit.click();
+		const bounds = readViewBox(svg);
+		expect(bounds.x).toBeLessThan(20);
+		expect(bounds.x + bounds.width).toBeGreaterThan(800);
+		picker.focus();
+		const user = userEvent.setup();
+		await user.keyboard('{ArrowDown}');
+		expect(picker.selectedIndex).toBe(1);
+		await user.keyboard('{ArrowDown}');
+		expect(picker.selectedIndex).toBe(2);
+		await user.keyboard('{ArrowUp}');
+		expect(picker.selectedIndex).toBe(1);
+		await user.keyboard('{ArrowDown}');
+		await user.keyboard('{ArrowDown}');
+		expect(picker.selectedIndex).toBe(3);
+		await waitForTwoFrames();
+		const jumped = readViewBox(svg);
+		expect(jumped.width).toBe(640);
+		expect(jumped.x + jumped.width / 2).toBeCloseTo(690);
+		await fit.click();
+		expect(picker.selectedIndex).toBe(3);
+		await page.getByRole('button', { name: 'テーブルへ移動: third_table' }).click();
+		expect(readViewBox(svg)).toEqual(jumped);
+		document.querySelector<HTMLElement>('[role="application"]')?.focus();
+		await user.keyboard('{Escape}');
+		expect(picker.selectedIndex).toBe(0);
+		await page.getByRole('button', { name: '表示をリセット' }).click();
+		expect(readViewBox(svg)).toEqual({ x: 0, y: 0, width: 640, height: 480 });
+	});
+
+	it('pans and pinches on touch without editing DBML and stops on cancellation', async () => {
+		const onchange = vi.fn();
+		render(DbmlDiagram, { dbml: DBML_WITH_MULTIPLE_TABLES, onchange });
+		await waitForTwoFrames();
+		const svg = document.querySelector('[role="application"] svg[viewBox]');
+		if (!(svg instanceof SVGSVGElement)) throw new Error();
+		function pointer(type: string, pointerId: number, clientX: number) {
+			svg?.dispatchEvent(
+				new PointerEvent(type, {
+					pointerType: 'touch',
+					pointerId,
+					clientX,
+					clientY: 320,
+					bubbles: true
+				})
+			);
+		}
+		pointer('pointerdown', 1, 300);
+		pointer('pointermove', 1, 200);
+		await waitForTwoFrames();
+		expect(readViewBox(svg).x).toBeCloseTo(100);
+		pointer('pointerdown', 2, 300);
+		pointer('pointermove', 2, 400);
+		await waitForTwoFrames();
+		const pinched = readViewBox(svg);
+		expect(pinched.width).toBeCloseTo(320);
+		pointer('pointercancel', 2, 400);
+		pointer('pointerup', 1, 200);
+		pointer('pointermove', 2, 500);
+		await waitForTwoFrames();
+		expect(readViewBox(svg)).toEqual(pinched);
+		expect(onchange).not.toHaveBeenCalled();
+	});
+});

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import {
-		DEFAULT_SPLIT_RATIO,
 		MAX_SPLIT_RATIO,
 		MIN_SPLIT_RATIO,
 		SPLIT_RATIO_KEYBOARD_STEP,
@@ -90,13 +89,14 @@
 		aria-valuenow={Math.round(ratio * 100)}
 		aria-valuemin={MIN_SPLIT_RATIO * 100}
 		aria-valuemax={MAX_SPLIT_RATIO * 100}
-		class="group relative hidden w-px shrink-0 cursor-col-resize bg-border outline-none md:block"
+		class="group relative hidden w-px shrink-0 touch-none cursor-col-resize bg-border outline-none md:block"
 		onpointerdown={startDrag}
 		onpointermove={drag}
 		onpointerup={stopDrag}
 		onpointercancel={stopDrag}
+		onlostpointercapture={stopDrag}
 		onkeydown={moveWithKeyboard}
-		ondblclick={() => onratiochange(DEFAULT_SPLIT_RATIO)}
+		ondblclick={() => onratiochange(0.5)}
 	>
 		<span
 			class="absolute inset-y-0 -right-1.5 -left-1.5 z-10 transition-colors group-hover:bg-primary/15 group-focus-visible:bg-primary/25 {isDragging
@@ -108,6 +108,10 @@
 			class="absolute inset-y-0 left-0 w-px transition-colors group-hover:bg-primary group-focus-visible:bg-primary {isDragging
 				? 'bg-primary'
 				: ''}"
+			aria-hidden="true"
+		></span>
+		<span
+			class="absolute top-1/2 left-1/2 z-10 h-11 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-background bg-muted-foreground/50 transition-colors group-hover:bg-primary group-focus-visible:bg-primary"
 			aria-hidden="true"
 		></span>
 	</div>

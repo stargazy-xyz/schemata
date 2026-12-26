@@ -1,6 +1,12 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { mount, onMount, unmount } from 'svelte';
+	import type { ValidationResult } from '../dbml-validator';
+	import { editorMessages } from './editor-messages';
+	import EditorSearchPanel from './EditorSearchPanel.svelte';
 	import {
+		Decoration,
+		runScopeHandlers,
+		type Panel,
 		EditorView,
 		keymap,
 		lineNumbers,
@@ -9,7 +15,7 @@
 		drawSelection,
 		rectangularSelection
 	} from '@codemirror/view';
-	import { EditorState } from '@codemirror/state';
+	import { Compartment, EditorState } from '@codemirror/state';
 	import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 	import { sql } from '@codemirror/lang-sql';
 	import {
@@ -19,7 +25,12 @@
 		syntaxHighlighting,
 		defaultHighlightStyle
 	} from '@codemirror/language';
-	import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
+	import {
+		getSearchQuery,
+		search,
+		searchKeymap,
+		highlightSelectionMatches
+	} from '@codemirror/search';
 	import { autocompletion, completionKeymap } from '@codemirror/autocomplete';
 	import { codeEditorTheme } from './code-editor-theme';
 
@@ -27,9 +38,50 @@
 		value: string;
 		onchange?: (value: string) => void;
 		label?: string;
+		validation?: ValidationResult;
 	}
 
-	let { value, onchange, label = 'DBML' }: Props = $props();
+	let { value, onchange, label = 'DBML', validation }: Props = $props();
+	const text = editorMessages;
+	const errorHighlight = new Compartment();
+	let position = $derived(validation?.position);
+	let errorMessage = $derived(
+		validation?.error === "Expect a closing brace '}'" ? text.missingBrace : validation?.error
+	);
+
+	function createPanel(editor: EditorView): Panel {
+		const dom = document.createElement('div');
+		dom.className = 'cm-search';
+		let query = $state.raw(getSearchQuery(editor.state));
+		dom.onkeydown = (event) => {
+			if (!event.isComposing && runScopeHandlers(editor, event, 'search-panel'))
+				event.preventDefault();
+		};
+		const panel = mount(EditorSearchPanel, {
+			target: dom,
+			props: {
+				editor,
+				get query() {
+					return query;
+				},
+				get text() {
+					return text;
+				}
+			}
+		});
+		return {
+			dom,
+			mount() {
+				dom.querySelector<HTMLInputElement>('[main-field]')?.select();
+			},
+			update(update) {
+				query = getSearchQuery(update.state);
+			},
+			destroy() {
+				void unmount(panel);
+			}
+		};
+	}
 
 	let editorContainer: HTMLDivElement | undefined = $state();
 	let view: EditorView | undefined = $state();
@@ -59,6 +111,8 @@
 				bracketMatching(),
 				foldGutter(),
 				history(),
+				errorHighlight.of([]),
+				search({ createPanel }),
 				highlightSelectionMatches(),
 				autocompletion(),
 				sql(),
@@ -100,6 +154,47 @@
 			}
 		}
 	});
+	$effect(() => {
+		if (!view) return;
+		const doc = view.state.doc;
+		const decorations =
+			position && position.line <= doc.lines
+				? Decoration.set([
+						Decoration.line({ class: 'cm-dbml-error' }).range(doc.line(position.line).from)
+					])
+				: Decoration.none;
+		view.dispatch({ effects: errorHighlight.reconfigure(EditorView.decorations.of(decorations)) });
+	});
+
+	function jumpToError() {
+		if (!view || !position || position.line > view.state.doc.lines) return;
+		const line = view.state.doc.line(position.line);
+		const anchor = Math.min(line.to, line.from + position.column - 1);
+		view.dispatch({ selection: { anchor }, scrollIntoView: true });
+		view.focus();
+	}
 </script>
 
-<div bind:this={editorContainer} class="h-full w-full overflow-hidden"></div>
+<div class="flex h-full w-full flex-col overflow-hidden">
+	{#if errorMessage}
+		<div
+			aria-live="polite"
+			class="max-h-[25%] shrink-0 overflow-auto border-b border-destructive/30 bg-destructive/10 text-sm wrap-anywhere text-destructive"
+		>
+			{#if position}
+				<button
+					type="button"
+					class="min-h-11 w-full px-4 py-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+					onclick={jumpToError}
+				>
+					<strong class="underline">
+						{text.line(position.line, position.column)}
+					</strong>　{errorMessage}
+				</button>
+			{:else}
+				<p class="px-4 py-2">{errorMessage}</p>
+			{/if}
+		</div>
+	{/if}
+	<div bind:this={editorContainer} class="min-h-0 flex-1 overflow-hidden"></div>
+</div>

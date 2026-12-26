@@ -30,7 +30,7 @@ function getTableHeight(fieldCount: number): number {
 	return HEADER_HEIGHT + fieldCount * ROW_HEIGHT + TABLE_PADDING;
 }
 
-function getTableNoteHeight(note: string): number {
+export function getTableNoteHeight(note: string): number {
 	if (note.length === 0) return 0;
 	const lineCount = note.length > NOTE_WRAP_THRESHOLD ? 2 : 1;
 	return NOTE_SPACING_TOP + NOTE_HEADER_HEIGHT + lineCount * NOTE_LINE_HEIGHT;

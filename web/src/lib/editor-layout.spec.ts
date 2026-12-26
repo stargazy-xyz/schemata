@@ -29,6 +29,11 @@ describe('clampSplitRatio', () => {
 });
 
 describe('parseStoredSplitRatio', () => {
+	it('gives the diagram more room unless the user has saved a ratio', () => {
+		expect(parseStoredSplitRatio(null)).toBe(0.37);
+		expect(parseStoredSplitRatio('0.5')).toBe(0.5);
+	});
+
 	it('restores a saved ratio', () => {
 		expect(parseStoredSplitRatio('0.35')).toBe(0.35);
 	});

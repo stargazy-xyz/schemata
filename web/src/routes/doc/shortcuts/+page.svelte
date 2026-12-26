@@ -17,6 +17,10 @@
 	</ul>
 
 	<h2>ER 図の操作</h2>
+	<p>
+		テーブル名を選ぶと、そのテーブルが等倍で中央に表示されます。「全体表示」で図全体を見渡せます。
+		タッチ操作では余白を指でドラッグして移動し、2本の指を開いたり閉じたりして拡大・縮小します。
+	</p>
 	<div class="overflow-x-auto rounded-lg border border-border">
 		<table class="w-full text-left text-sm leading-6">
 			<thead class="bg-muted/60 text-muted-foreground">

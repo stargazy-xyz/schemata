@@ -59,3 +59,11 @@ describe('validateDbml', () => {
 		expect(result.error).toBe('DBMLの内容が空です');
 	});
 });
+
+it('reports the first diagnostic with a one-based position and clears it after correction', () => {
+	const invalid = validateDbml('Table users {\n  id integer\n');
+	expect(invalid.position).toEqual({ line: 3, column: 1 });
+	expect(invalid.error).toContain('}');
+	expect(validateDbml('Table users {\n  id integer\n}').position).toBeUndefined();
+	expect(validateDbml('').position).toBeUndefined();
+});
