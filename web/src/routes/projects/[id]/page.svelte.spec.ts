@@ -274,7 +274,7 @@ describe('/projects/[id] page', () => {
 		await renderProjectPage(project);
 		const editor = page.getByRole('textbox', { name: 'DBMLコード' });
 		const sentVersion = (call: number) =>
-			(fetchSpy.mock.calls[call]?.[1]?.body as FormData).get('version');
+			(fetchSpy.mock.calls[call]![1]!.body as FormData).get('version');
 
 		for (const text of ['// a', '// b']) {
 			await editor.click();
