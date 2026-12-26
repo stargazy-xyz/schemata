@@ -326,16 +326,34 @@ export const actions: Actions = {
 		}
 
 		try {
+			// 権限は対象の現在の権限で判定しているため、判定後に権限が変わった場合は削除しない。
 			const removed = await locals.db
 				.update(user)
 				.set({ deletedAt: new Date() })
 				.where(
-					and(eq(user.id, targetUserIdNum), eq(user.organizationId, org.id), isNull(user.deletedAt))
+					and(
+						eq(user.id, targetUserIdNum),
+						eq(user.organizationId, org.id),
+						eq(user.role, targetUser.role),
+						isNull(user.deletedAt)
+					)
 				)
 				.returning({ id: user.id });
 
 			if (removed.length === 0) {
-				return fail(404, { error: 'ユーザーが見つかりません' });
+				const [currentTarget] = await locals.db
+					.select({ id: user.id })
+					.from(user)
+					.where(
+						and(
+							eq(user.id, targetUserIdNum),
+							eq(user.organizationId, org.id),
+							isNull(user.deletedAt)
+						)
+					);
+				return currentTarget
+					? fail(409, { error: ROLE_CHANGED_ERROR })
+					: fail(404, { error: 'ユーザーが見つかりません' });
 			}
 		} catch {
 			return fail(500, { error: 'メンバーの削除に失敗しました' });

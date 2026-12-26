@@ -57,6 +57,12 @@ const database = { name: 'test database' };
 const databaseBinding = { name: 'test D1 binding' };
 const authInstance = { api: { getSession: mocks.getSession } };
 
+function sessionResult(session: unknown, cookies: string[] = []) {
+	const headers = new Headers();
+	for (const cookie of cookies) headers.append('set-cookie', cookie);
+	return { headers, response: session };
+}
+
 function createEvent(env: Record<string, unknown> = { DB: databaseBinding }) {
 	// handle はこのイベントスタブの request と locals だけを読む。D1 binding は cloudflare:workers の env から読む。
 	for (const key of Object.keys(mocks.workerEnvironment)) delete mocks.workerEnvironment[key];
@@ -91,21 +97,26 @@ describe('server hooks session boundary', () => {
 	});
 
 	it('maps a session that Better Auth validated into locals.session', async () => {
-		mocks.getSession.mockResolvedValue({
-			user: {
-				id: 'auth-user-1',
-				email: 'owner@example.test',
-				name: 'Owner',
-				emailVerified: true
-			},
-			session: { sessionEpoch: 3 }
-		});
+		mocks.getSession.mockResolvedValue(
+			sessionResult({
+				user: {
+					id: 'auth-user-1',
+					email: 'owner@example.test',
+					name: 'Owner',
+					emailVerified: true
+				},
+				session: { sessionEpoch: 3 }
+			})
+		);
 		const event = createEvent();
 
 		const { response } = await runHandle(event);
 
 		expect(response.status).toBe(200);
-		expect(mocks.getSession).toHaveBeenCalledWith({ headers: event.request.headers });
+		expect(mocks.getSession).toHaveBeenCalledWith({
+			headers: event.request.headers,
+			returnHeaders: true
+		});
 		expect(event.locals.session).toEqual({
 			uid: 'auth-user-1',
 			email: 'owner@example.test',
@@ -121,13 +132,38 @@ describe('server hooks session boundary', () => {
 	});
 
 	it('treats a cookie that Better Auth rejects as signed out', async () => {
-		mocks.getSession.mockResolvedValue(null);
+		mocks.getSession.mockResolvedValue(sessionResult(null));
 		const event = createEvent();
 
 		await runHandle(event);
 
 		expect(event.locals.session).toBeNull();
 		expect(mocks.svelteKitHandler).toHaveBeenCalledOnce();
+	});
+
+	it('sends cookies issued by the session lookup ahead of the cookies of the response', async () => {
+		mocks.getSession.mockResolvedValue(sessionResult(null, ['session=refreshed; Path=/']));
+		mocks.svelteKitHandler.mockResolvedValue(
+			new Response('page', { headers: { 'set-cookie': 'session=later; Path=/' } })
+		);
+
+		const { response } = await runHandle(createEvent());
+
+		expect(response.headers.getSetCookie()).toEqual([
+			'session=refreshed; Path=/',
+			'session=later; Path=/'
+		]);
+		expect(await response.text()).toBe('page');
+	});
+
+	it('leaves the response untouched when the lookup issued no cookie', async () => {
+		mocks.getSession.mockResolvedValue(sessionResult(null));
+		const original = new Response('page');
+		mocks.svelteKitHandler.mockResolvedValue(original);
+
+		const { response } = await runHandle(createEvent());
+
+		expect(response).toBe(original);
 	});
 
 	it('treats a session lookup failure as signed out instead of failing the request', async () => {

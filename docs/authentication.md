@@ -22,7 +22,7 @@
 
 ## セッションと業務ユーザー
 
-Better Auth が発行する HTTP-only Cookie を `hooks.server.ts` で検証し、Better Auth user と session を `locals` に設定する。`BETTER_AUTH_SECRET` または `BETTER_AUTH_URL` が未設定の場合と、session の取得に失敗した場合は未ログインとして扱う。認可は業務 `user.auth_user_id` と Better Auth user ID の一致で判定する。メールアドレスだけで業務データへのアクセスを許可しない。
+Better Auth が発行する HTTP-only Cookie を `hooks.server.ts` で検証し、Better Auth user と session を `locals` に設定する。`BETTER_AUTH_SECRET` または `BETTER_AUTH_URL` が未設定の場合と、session の取得に失敗した場合は未ログインとして扱う。session の取得で延長や削除のために発行される Cookie は、ページとアクションの応答にも反映する。認可は業務 `user.auth_user_id` と Better Auth user ID の一致で判定する。メールアドレスだけで業務データへのアクセスを許可しない。
 
 組織メンバー管理で追加された業務ユーザーは、認証 user ID が未設定のまま `member` として作成する。登録メールアドレスに送信した magic link の検証が成功した場合だけ、未リンクの業務ユーザーと Better Auth user を初回のみ原子的に紐付ける。OAuth ログイン、検証状態だけの確認、別アカウント、既にリンク済みの行、削除済みの行からは紐付けない。管理者・オーナー権限はメール確認後に付与する。紐付け後の認可は Better Auth user ID のみで行う。
 
@@ -53,7 +53,7 @@ magic link の検証が成功すると、そのメールアドレスの Better A
 - `error` パラメータがある（認証失敗の案内を表示する）
 - session の email が未リンクの業務ユーザーと一致する（登録メール宛ての magic link を案内する）
 
-`/login` の `returnTo` は `/` で始まり `//` で始まらない相対パスだけを許可する。空、不正、プロトコル相対 URL、外部オリジンの場合、ログイン済みの遷移では `/projects`、ログイン画面からのログイン後の遷移先では `/signup` を使う。使用時は `pathname + search + hash` のみを使う。
+`/login` の `returnTo` は `/` で始まり `//` で始まらない相対パスだけを許可する。正規化した後のパスが `//` で始まる場合も許可しない。空、不正、プロトコル相対 URL、外部オリジンの場合、ログイン済みの遷移では `/projects`、ログイン画面からのログイン後の遷移先では `/signup` を使う。使用時は `pathname + search + hash` のみを使う。
 
 ## サインアップフロー
 

@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
-import { eq } from 'drizzle-orm';
+import { eq, type SQL } from 'drizzle-orm';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
 import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
 import { authUser, organization, user } from '#lib/server/db/schema.js';
@@ -424,6 +424,43 @@ describe('organization member management routes with local D1', () => {
 				).toMatchObject({ status: 403, data: { error: '権限がありません' } });
 			}
 			expect((await readUser(org.member.id)).deletedAt).toBeNull();
+		});
+
+		it('does not remove a member whose role changed after the permission check', async () => {
+			const org = await createOrganization();
+			// 権限判定の後、削除の UPDATE の直前に、対象が owner へ昇格する状況を作る。
+			const racingDb = new Proxy(db, {
+				get(target, property) {
+					if (property !== 'update') {
+						const value = Reflect.get(target, property) as unknown;
+						return typeof value === 'function' ? value.bind(target) : value;
+					}
+					return (table: typeof user) => ({
+						set: (values: Partial<typeof user.$inferInsert>) => ({
+							where: (condition: SQL) => ({
+								returning: async () => {
+									await target
+										.update(user)
+										.set({ role: 'owner' })
+										.where(eq(user.id, org.member.id));
+									return target
+										.update(table)
+										.set(values)
+										.where(condition)
+										.returning({ id: user.id });
+								}
+							})
+						})
+					});
+				}
+			});
+			const event = actionEvent(org.admin.session, org.slug, {
+				targetUserId: String(org.member.id)
+			});
+			(event.locals as { db: DbClient }).db = racingDb;
+
+			expect(await actions.remove(event)).toMatchObject({ status: 409 });
+			expect(await readUser(org.member.id)).toEqual({ role: 'owner', deletedAt: null });
 		});
 
 		it('does not remove a member of another organization', async () => {
