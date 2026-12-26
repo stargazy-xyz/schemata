@@ -9,6 +9,7 @@
    ls .claude/agents/*.md   | wc -l
    ls .claude/commands/*.md | wc -l
    ls .claude/workflows/*.md| wc -l
+   ls -d .claude/skills/*/   | wc -l
    ```
 2. `.claude/README.md` の記載数と突き合わせ、差分を報告する
 3. デッドリンク検出（CLAUDE.md / rules / commands / workflows / agents が参照するパスの実在確認）

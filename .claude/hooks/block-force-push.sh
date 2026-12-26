@@ -1,8 +1,8 @@
 #!/bin/bash
 # PreToolUse/Bash: 保護ブランチ(main / master / develop)への force push をブロックする。
 #
-# 設計: コマンド文字列を解釈して迂回を追わない。引用符の中身を除き、; & | と改行で区切った
-# git push の呼び出し 1 つごとに、正規表現で判定するだけにする。次の迂回は止められない(既知の限界)。
+# 設計: コマンド文字列を解釈して迂回を追わない。引用符の中身を除いた形と、引用符で囲んだ語の引用符を
+# 外した形の両方を、; & | と改行で区切った git push の呼び出し 1 つごとに、正規表現で判定するだけにする。次の迂回は止められない(既知の限界)。
 #   bash -c "git push -f origin main"、変数経由の引数、別名(alias)など
 # 実行時の防御は .githooks/pre-push と GitHub の branch protection が担う。
 set -euo pipefail
@@ -31,6 +31,9 @@ block() { # <理由>
 # (git \config や core.hooks\Path は、git には config / core.hooksPath として届く)。改行は \001 に一度置き換える
 CMD_JOINED=$(printf '%s' "$CMD" | tr '\n' '\001' | sed -E $'s/\\\\\\\\//g; s/\\\\\001//g')
 STRIPPED=$(printf '%s' "$CMD_JOINED" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g" | tr -d '\\' | tr '\001' ';')
+
+# 引用符を外した形も判定する(中身を除く STRIPPED と、両方を判定する)
+UNQUOTED=$(printf '%s\n' "$CMD_JOINED" | awk -f "$HOOK_DIR/lib/unquote-words.awk" | tr -d '\\' | tr '\001' ';')
 
 BASE_DIR=$(hook_input_field block-force-push "$INPUT" '.cwd // empty')
 if [ -z "$BASE_DIR" ] || [ ! -d "$BASE_DIR" ]; then BASE_DIR=${CLAUDE_PROJECT_DIR:-.}; fi
@@ -96,6 +99,6 @@ while IFS= read -r seg; do
       main | master | develop) block "現在のブランチ($current)への force push は禁止です。" ;;
     esac
   fi
-done < <(printf '%s\n' "$STRIPPED" | tr ';&|' '\n\n\n')
+done < <(printf '%s\n' "$STRIPPED" "$UNQUOTED" | tr ';&|' '\n\n\n')
 
 exit 0

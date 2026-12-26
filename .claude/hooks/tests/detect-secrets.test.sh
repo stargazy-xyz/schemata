@@ -20,6 +20,14 @@ secret_check 2 a.ts 'const config = { "api_key": "sk-abc123def456" };'
 secret_check 2 a.py 'SECRET_KEY = "s3cr3t-value-123"'
 secret_check 2 a.ts "const token = ${BT}ghp_abcdefghijklmnop${BT};"
 
+# ブロックする: 型注釈付きの代入
+secret_check 2 a.ts 'const password: string = "hunter2hunter2";'
+secret_check 2 a.ts "let apiKey?: string | undefined = 'abcdef123456';"
+secret_check 2 a.py 'secret_key: str = "s3cr3t-value-123"'
+secret_check 2 a.py 'token: Optional[str] = "abcdef123456"'
+secret_check 0 a.ts 'const token: string = process.env.TOKEN;'
+secret_check 0 a.ts 'function f(password: string, mode = "standard") {}'
+
 # ブロックする: クォート無しの .env 形式
 secret_check 2 .env 'BETTER_AUTH_SECRET=abcdef123456789'
 secret_check 2 a.sh 'export API_TOKEN=abcdef123456789'
