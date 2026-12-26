@@ -13,12 +13,6 @@ developer_instructions = "この段落はユーザーが直接起動したセッ
 [mcp_servers.svelte]
 url = "https://mcp.svelte.dev/mcp"
 
-# semble（コード検索）は実装側と同じ設定で登録する。
-# このセッションで launch コマンドが確定していないため、実環境の設定に合わせて追記すること。
-# [mcp_servers.semble]
-# command = "..."
-# args    = ["..."]
-
 [features]
 multi_agent = true
 

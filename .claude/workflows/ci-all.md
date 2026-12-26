@@ -10,10 +10,10 @@
 ## web/ の手順
 ```bash
 cd web
+pnpm run build          # check に必要な生成物を作る
 pnpm run check          # wrangler types + svelte-kit sync + svelte-check（型検査）
 pnpm run lint           # prettier --check + oxlint
 pnpm run test:unit --run
-pnpm run build
 # UI を変更した場合のみ:
 pnpm run test:e2e       # e2e-dev
 ```

@@ -14,4 +14,4 @@ description: >-
 
 手順の正本は `references/development-delivery.md`（リポジトリの `rules/development-delivery.md` への symlink）。作業を進める前に全文を読み、書かれた順序と条件どおりに実行する。このファイルに手順を複製しない。
 
-手順1〜3（着手〜実装）と委譲時の取り決めは、常時読み込まれる `development-workflow` ルールにある。
+手順1〜3（着手〜実装）と委譲時の取り決めは、`.claude/rules/common/development-workflow.md` にある。着手前に読む。
