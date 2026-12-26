@@ -44,6 +44,8 @@
 	const initialContent = untrack(() => project.dbmlContent);
 	let content = $state(initialContent);
 	let savedContent = $state(initialContent);
+	// The stored version the editor is based on. Invalidated load data must not advance it.
+	let savedVersion = untrack(() => project.updatedAt.getTime());
 	let isEdited = $derived(content !== savedContent);
 	let isSaving = $state(false);
 	let saveError = $state<string | null>(null);
@@ -213,6 +215,7 @@
 		try {
 			const formData = new FormData();
 			formData.set('dbmlContent', savingContent);
+			formData.set('version', String(savedVersion));
 
 			const response = await fetch(`/projects/${project.id}?/save`, {
 				method: 'POST',
@@ -229,6 +232,7 @@
 			}
 			if (outcome.saved) {
 				savedContent = savingContent;
+				savedVersion = outcome.version ?? savedVersion;
 			} else {
 				saveError = outcome.message;
 			}
