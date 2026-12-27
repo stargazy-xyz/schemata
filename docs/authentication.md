@@ -20,7 +20,7 @@
 
 認証失敗のcallbackは `/login` に遷移する。期限切れ・使用済みリンク、OAuth失敗、連携失敗は、エラーコードを表示せず固定メッセージで案内する。
 
-プロバイダーの access / refresh token は `account.encryptOAuthTokens: true` で暗号化して保存する（`BETTER_AUTH_SECRET` が鍵）。`account.idToken`（IdP の利用者識別子・メールアドレス・氏名を含む JWT）は better-auth の `account.encryptOAuthTokens` の対象外のため、DB アダプタ（`web/src/lib/server/encrypted-id-token.ts`）が同じ鍵と方式で書き込み時に暗号化し、読み出し時に復号する（`/api/auth/get-access-token` と `/api/auth/account-info` は平文を使う）。復号できない値は無いものとして扱い、次のサインインで書き直す。平文で保存されている行はそのまま読め、同じ IdP で次にサインインしたときに暗号化される。
+プロバイダーの access / refresh token は `account.encryptOAuthTokens: true` で暗号化して保存する（`BETTER_AUTH_SECRET` が鍵）。`account.idToken`（IdP の利用者識別子・メールアドレス・氏名を含む JWT）は better-auth の `account.encryptOAuthTokens` の対象外のため、DB アダプタ（`web/src/lib/server/encrypted-id-token.ts`）が同じ鍵と方式で書き込み時に暗号化し、読み出し時に復号する（`/api/auth/get-access-token` と `/api/auth/account-info` は平文を使う）。復号できない値は無いものとして扱い、次のサインインで書き直す。平文で保存されている行はそのまま読め、同じ IdP で次にサインインしたときに暗号化される。平文で保存されている access / refresh / ID トークンは、`web/scripts/encrypt-oauth-tokens.ts`（既定は件数の表示だけ。実行手順はファイル先頭）でまとめて暗号化できる。
 
 ## セッションと業務ユーザー
 

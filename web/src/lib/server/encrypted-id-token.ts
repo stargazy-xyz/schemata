@@ -18,8 +18,13 @@ export function encryptedIdToken(): BetterAuthPlugin {
 	};
 }
 
+const wrapped = new WeakSet<object>();
+
 // internalAdapter もスキーマ検査の登録もアダプタのオブジェクトを指すので、作り直さずにメソッドを差し替える。
 function encryptAdapter(adapter: Adapter, context: AuthContext) {
+	// 同じアダプタを二重に包むと二重に暗号化するので 1 回だけにする。
+	if (wrapped.has(adapter)) return;
+	wrapped.add(adapter);
 	const inner = { ...adapter };
 
 	const encrypt = async <T>(model: string, data: T): Promise<T> => {
@@ -84,7 +89,7 @@ function encryptAdapter(adapter: Adapter, context: AuthContext) {
 		transaction: (callback) =>
 			inner.transaction((trx) => {
 				// D1 はトランザクションが無く trx は adapter 自身。別のアダプタを渡す構成でも素通しにしない。
-				if (trx !== adapter) encryptAdapter(trx as Adapter, context);
+				encryptAdapter(trx as Adapter, context);
 				return callback(trx);
 			})
 	};

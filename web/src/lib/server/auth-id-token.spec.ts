@@ -6,6 +6,7 @@ import { createDb, type DbClient } from '#lib/server/db/index.js';
 import { authAccount, authRateLimit, authSession, authUser } from '#lib/server/db/schema.js';
 import { createAuth } from './auth';
 import { applyLocalD1Migrations } from './db/local-d1-migrations';
+import { backfillOAuthTokens } from './oauth-token-backfill';
 
 const mocks = vi.hoisted(() => ({ environment: {} as Record<string, unknown> }));
 
@@ -227,7 +228,7 @@ describe('account.idToken の暗号化保存', { timeout: 30_000 }, () => {
 		// account 以外で set を省いた incrementOne も通る。
 		const missing = [{ field: 'id', value: 'missing' }];
 		await expect(
-			adapter.incrementOne({ model: 'verification', where: missing, increment: {} })
+			adapter.incrementOne({ model: 'verification', where: missing, increment: { createdAt: 1 } })
 		).resolves.toBeNull();
 	});
 
@@ -240,5 +241,159 @@ describe('account.idToken の暗号化保存', { timeout: 30_000 }, () => {
 		expect(error).toHaveBeenCalled();
 		const { token } = await signIn(auth);
 		expect(await decryptStored()).toBe(token);
+	});
+});
+
+describe('保存済みトークンの一括暗号化', { timeout: 30_000 }, () => {
+	const secrets = { BETTER_AUTH_SECRET: SECRET };
+	const database = () => mocks.environment.DB as D1Database;
+	const run = (options = {}, values: Parameters<typeof backfillOAuthTokens>[1] = secrets) =>
+		backfillOAuthTokens(database(), values, options);
+	const stored = async () =>
+		(await database()
+			.prepare(
+				'SELECT access_token AS accessToken, refresh_token AS refreshToken, id_token AS idToken FROM auth_account ORDER BY rowid LIMIT 1'
+			)
+			.first<{ accessToken: string; refreshToken: string; idToken: string }>())!;
+	const write = (column: string, value: string) =>
+		database().prepare(`UPDATE auth_account SET ${column} = ?1`).bind(value).run();
+	// サインインが書いた暗号文(accessToken)を鍵の照合用に残し、残り 2 列を平文にする。
+	async function seed() {
+		const auth = buildAuth();
+		const { headers } = await signIn(auth);
+		await write('refresh_token', 'plain-refresh');
+		await write('id_token', 'header.payload.signature');
+		return { auth, headers };
+	}
+
+	it('既定は件数を返すだけで書き込まない', async () => {
+		await seed();
+		const before = await stored();
+		expect(await run()).toEqual({
+			plaintext: 2,
+			encrypted: 1,
+			updated: 0,
+			changed: 0,
+			failed: 0,
+			keyCheck: 'ok',
+			refused: false
+		});
+		expect(await stored()).toEqual(before);
+	});
+
+	it('平文だけを暗号化してアプリから読め、再実行しても変わらず、トークンをログに出さない', async () => {
+		const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
+			vi.spyOn(console, level).mockImplementation(() => {})
+		);
+		const { auth, headers } = await seed();
+		const { accessToken } = await stored();
+		const { internalAdapter } = await auth.$context;
+		const user = await database()
+			.prepare('SELECT user_id AS userId FROM auth_account')
+			.first<{ userId: string }>();
+		await internalAdapter.createAccount({
+			userId: user!.userId,
+			providerId: 'other',
+			accountId: 'other-subject',
+			accessToken: 'plain-access'
+		});
+		expect(await run({ apply: true, batchSize: 1 })).toMatchObject({
+			plaintext: 3,
+			updated: 3,
+			changed: 0,
+			failed: 0
+		});
+		const after = await stored();
+		expect(after.accessToken).toBe(accessToken);
+		expect(await symmetricDecrypt({ key: SECRET, data: after.refreshToken })).toBe('plain-refresh');
+		expect(await symmetricDecrypt({ key: SECRET, data: after.idToken })).toBe(
+			'header.payload.signature'
+		);
+		const rows = await database()
+			.prepare('SELECT id FROM auth_account ORDER BY rowid')
+			.all<{ id: string }>();
+		expect(
+			await auth.api.getAccessToken({ body: { accountId: rows.results[0].id }, headers })
+		).toMatchObject({
+			idToken: 'header.payload.signature'
+		});
+		expect(await run({ apply: true })).toMatchObject({ plaintext: 0, encrypted: 4, updated: 0 });
+		expect(await stored()).toEqual(after);
+		const logged = JSON.stringify(logs.map((log) => log.mock.calls));
+		for (const value of ['plain-refresh', 'plain-access', 'header.payload.signature', SECRET]) {
+			expect(logged).not.toContain(value);
+		}
+	});
+
+	it('読み出しの後に変わった値は上書きしない', async () => {
+		await seed();
+		const real = database();
+		const racing = {
+			prepare(sql: string) {
+				if (!sql.startsWith('UPDATE')) return real.prepare(sql);
+				return {
+					bind: (...params: unknown[]) => ({
+						run: async () => {
+							// 書き換える列そのものではなく、同じ行の別の列が更新された場合。
+							await write('access_token', 'rotated-access');
+							return real
+								.prepare(sql)
+								.bind(...params)
+								.run();
+						}
+					})
+				};
+			}
+		} as unknown as D1Database;
+		expect(await backfillOAuthTokens(racing, secrets, { apply: true })).toMatchObject({
+			updated: 0,
+			changed: 2
+		});
+		expect(await stored()).toMatchObject({
+			refreshToken: 'plain-refresh',
+			idToken: 'header.payload.signature'
+		});
+	});
+
+	it('鍵が合わない、または照合できないときは書き込まない', async () => {
+		await seed();
+		const before = await stored();
+		const wrong = { BETTER_AUTH_SECRET: 'w'.repeat(40) };
+		expect(await run({ apply: true, withoutKeyCheck: true }, wrong)).toMatchObject({
+			keyCheck: 'failed',
+			refused: true
+		});
+		expect(await stored()).toEqual(before);
+		await write('access_token', 'plain-access');
+		expect(await run({ apply: true })).toMatchObject({
+			keyCheck: 'no-sample',
+			refused: true,
+			updated: 0
+		});
+		expect((await stored()).accessToken).toBe('plain-access');
+		expect(await run({ apply: true, withoutKeyCheck: true })).toMatchObject({
+			updated: 3,
+			refused: false
+		});
+		await expect(run({}, {})).rejects.toThrow('BETTER_AUTH_SECRET');
+	});
+
+	it('BETTER_AUTH_SECRETS があるときは現行の鍵で暗号化する', async () => {
+		await seed();
+		vi.stubEnv('BETTER_AUTH_SECRETS', `2:${'n'.repeat(40)}`);
+		try {
+			// 旧形式の暗号文しか無い間は、現行の鍵が正しいか確かめられないので書かない。
+			expect(await run({ apply: true })).toMatchObject({
+				updated: 0,
+				keyCheck: 'no-sample',
+				refused: true
+			});
+			const current = { keys: new Map([[2, 'n'.repeat(40)]]), currentVersion: 2 };
+			await write('access_token', await symmetricEncrypt({ key: current, data: 'access' }));
+			expect(await run({ apply: true })).toMatchObject({ updated: 2, keyCheck: 'ok' });
+			expect((await stored()).idToken).toMatch(/^\$ba\$2\$/);
+		} finally {
+			vi.unstubAllEnvs();
+		}
 	});
 });
