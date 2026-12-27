@@ -1,5 +1,5 @@
 name = "ocr-delegate-reviewer"
-description = "Claude Code / Codex の実装では相手の CLI が使えないときの代替担当（通常の担当は .agents/rules/ocr-cross-review.md）。Open Code Reviewで差分をレビューする（APIモード優先、使えなければプロバイダーモード）。モデルをgpt-6.2-sol / mediumに固定するため、コードレビューは代替するときはこのエージェントに委譲する。"
+description = "Claude Code / Codex の実装ではクラウド実行のときと相手の CLI が使えないときの代替担当（通常の担当は .agents/rules/ocr-cross-review.md）。Open Code Reviewで差分をレビューする（APIモード優先、使えなければプロバイダーモード）。モデルをgpt-6.2-sol / mediumに固定するため、コードレビューは代替するときはこのエージェントに委譲する。"
 model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
 

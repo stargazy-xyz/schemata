@@ -1,6 +1,6 @@
 ---
 name: ocr-excluded-reviewer
-description: Claude Code / Codex の実装では相手の CLI が使えないときの代替担当（通常の担当は .agents/rules/ocr-cross-review.md）。ocr が除外したファイル（Markdown などの文書、未対応拡張子）の差分を直接読んでレビューする。モデルを Claude Sonnet 5.6 / medium に固定するため、OCR の対象外ファイルのレビューは代替するときはこのエージェントに委譲する
+description: Claude Code / Codex の実装ではクラウド実行のときと相手の CLI が使えないときの代替担当（通常の担当は .agents/rules/ocr-cross-review.md）。ocr が除外したファイル（Markdown などの文書、未対応拡張子）の差分を直接読んでレビューする。モデルを Claude Sonnet 5.6 / medium に固定するため、OCR の対象外ファイルのレビューは代替するときはこのエージェントに委譲する
 tools: Read, Glob, Grep, Bash
 model: claude-sonnet-5-6
 effort: medium
