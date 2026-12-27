@@ -103,7 +103,9 @@ beforeEach(async () => {
 				return Response.json({ keys: [{ ...jwk, kid: 'test-key', alg: 'RS256', use: 'sig' }] });
 			}
 			if (url.hostname === 'oauth2.googleapis.com' && url.pathname === '/token') {
-				const refreshing = String(init?.body).includes('grant_type=refresh_token');
+				const refreshing = (init?.body as URLSearchParams | string | undefined)
+					?.toString()
+					.includes('grant_type=refresh_token');
 				return Response.json({
 					access_token: refreshing ? 'refreshed-access' : 'access',
 					token_type: 'Bearer',

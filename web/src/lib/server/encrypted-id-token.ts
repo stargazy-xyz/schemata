@@ -89,7 +89,7 @@ function encryptAdapter(adapter: Adapter, context: AuthContext) {
 		transaction: (callback) =>
 			inner.transaction((trx) => {
 				// D1 はトランザクションが無く trx は adapter 自身。別のアダプタを渡す構成でも素通しにしない。
-				encryptAdapter(trx, context);
+				encryptAdapter(trx as Adapter, context);
 				return callback(trx);
 			})
 	};
