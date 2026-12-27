@@ -12,6 +12,10 @@ import {
 	isDuplicateUserAuthIdError,
 	isDuplicateUserEmailError
 } from '#lib/server/services/unique-constraint-errors.js';
+import {
+	isOrganizationNameTooLong,
+	ORGANIZATION_NAME_TOO_LONG_ERROR
+} from '#lib/organization-name.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ url, locals }) => {
@@ -89,6 +93,13 @@ export const actions: Actions = {
 					name,
 					email,
 					error: '組織登録の手続きが無効です。最初からやり直してください'
+				});
+			}
+			if (isOrganizationNameTooLong(pendingOrganization.name)) {
+				return fail(400, {
+					name,
+					email,
+					error: `${ORGANIZATION_NAME_TOO_LONG_ERROR}。法人情報の入力からやり直してください`
 				});
 			}
 		}

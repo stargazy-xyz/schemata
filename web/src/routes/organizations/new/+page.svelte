@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { slugFromName } from '#lib/slug.js';
+	import { ORGANIZATION_NAME_MAX_LENGTH } from '#lib/organization-name.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent } from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -56,6 +57,7 @@
 						value={nameInput}
 						oninput={onNameInput}
 						required
+						maxlength={ORGANIZATION_NAME_MAX_LENGTH}
 						placeholder="例: Acme Corporation"
 					/>
 				</div>
