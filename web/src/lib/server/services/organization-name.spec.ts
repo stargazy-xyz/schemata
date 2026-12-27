@@ -183,7 +183,7 @@ describe('organization name length with local D1', () => {
 	});
 
 	describe('line breaks and control characters', () => {
-		const controlMessage = '組織名に改行や制御文字は使えません';
+		const controlMessage = '組織名に改行、制御文字、表示方向を変える文字は使えません';
 		const invalidNames = ['a\nb', 'a\r\nb', 'a\tb', 'a\u0000b', 'a\u007fb', 'a\u0085b', 'a\u2028b'];
 
 		it.each(invalidNames)('rejects %j from the organizations page', async (name) => {
@@ -214,6 +214,33 @@ describe('organization name length with local D1', () => {
 			expect(await findOrganizations(session.slug)).toHaveLength(0);
 		});
 
+		const directionCharacters = [
+			0x061c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069
+		].map((codePoint) => ({
+			code: `U+${codePoint.toString(16).toUpperCase().padStart(4, '0')}`,
+			character: String.fromCodePoint(codePoint)
+		}));
+
+		it.each(directionCharacters)(
+			'rejects the direction control $code on every creation route',
+			async ({ character }) => {
+				const name = `a${character}b`;
+				const pageSession = await createUnaffiliatedUser();
+				const signupSession = await createAuthSession();
+				const accountSession = await createAuthSession();
+
+				const fromPage = await createFromOrganizationsPage(pageSession, name);
+				const atSignup = await enterAtSignup(signupSession, name, []);
+				const atAccount = await registerCorporateAccount(accountSession, name);
+
+				expect(fromPage).toMatchObject({ status: 400, data: { error: controlMessage } });
+				expect(atSignup).toMatchObject({ status: 400, data: { error: controlMessage } });
+				expect(atAccount).toMatchObject({ status: 400 });
+				expect(await findOrganizations(pageSession.slug)).toHaveLength(0);
+				expect(await findOrganizations(accountSession.slug)).toHaveLength(0);
+			}
+		);
+
 		it('accepts an emoji joined by a zero width joiner', async () => {
 			const session = await createUnaffiliatedUser();
 
@@ -224,27 +251,30 @@ describe('organization name length with local D1', () => {
 	});
 
 	describe('an organization saved with a name that is no longer accepted', () => {
-		it.each(['a'.repeat(80), 'a\nb'])('%j can still be deleted by its owner', async (name) => {
-			const session = await createUnaffiliatedUser();
-			const [saved] = await db
-				.insert(organization)
-				.values({ name, slug: session.slug })
-				.returning({ id: organization.id });
-			await db
-				.update(user)
-				.set({ organizationId: saved.id, role: 'owner' })
-				.where(eq(user.authUserId, session.uid));
+		it.each(['a'.repeat(80), 'a\nb', 'a\u202eb'])(
+			'%j can still be deleted by its owner',
+			async (name) => {
+				const session = await createUnaffiliatedUser();
+				const [saved] = await db
+					.insert(organization)
+					.values({ name, slug: session.slug })
+					.returning({ id: organization.id });
+				await db
+					.update(user)
+					.set({ organizationId: saved.id, role: 'owner' })
+					.where(eq(user.authUserId, session.uid));
 
-			await expect(
-				organizationActions.delete({
-					request: formRequest({}),
-					params: { id: String(saved.id) },
-					locals: { session, db }
-				} as unknown as Parameters<typeof organizationActions.delete>[0])
-			).rejects.toMatchObject({ status: 303 });
+				await expect(
+					organizationActions.delete({
+						request: formRequest({}),
+						params: { id: String(saved.id) },
+						locals: { session, db }
+					} as unknown as Parameters<typeof organizationActions.delete>[0])
+				).rejects.toMatchObject({ status: 303 });
 
-			const [deleted] = await findOrganizations(session.slug);
-			expect(deleted.deletedAt).not.toBeNull();
-		});
+				const [deleted] = await findOrganizations(session.slug);
+				expect(deleted.deletedAt).not.toBeNull();
+			}
+		);
 	});
 });

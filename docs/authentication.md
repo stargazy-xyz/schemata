@@ -69,7 +69,7 @@ magic link の検証が成功すると、そのメールアドレスの Better A
 ### `/signup/organization`（法人の組織情報入力）
 
 - 入力: 組織名 `name`、スラッグ `slug`
-- 検証: `name` 必須（trim 後非空）で trim 後50文字以内、改行・制御文字なし（[組織名の制限](organizations-and-members.md#組織名の制限)）、`slug` 必須、`slug` は `/^[a-z0-9-]+$/`
+- 検証: `name` 必須（trim 後非空）で trim 後50文字以内、改行・制御文字・表示方向を変える文字なし（[組織名の制限](organizations-and-members.md#組織名の制限)）、`slug` 必須、`slug` は `/^[a-z0-9-]+$/`
 - `slug` が既存の有効な組織（論理削除済みを除く）と重複する場合は `409 このスラッグは既に使用されています`
 - この段階では組織を作成しない。trim 済みの `name` と `slug` を、Better Auth user ID とともに署名付き Cookie `pending_organization`（HttpOnly、Secure、SameSite=Lax、有効期限10分）に保存し、`/signup/account?userType=corporate` へ遷移する
 - 途中で登録をやめても組織は残らない
