@@ -26,18 +26,24 @@ export const load: PageServerLoad = async (event) => {
 			.from(user)
 			.where(and(eq(user.authUserId, session.uid), isNull(user.deletedAt)));
 		if (!linkedBusinessUser) {
-			const normalizedEmail = session.email.trim().toLowerCase();
-			const [registeredEmail] = await event.locals.db
-				.select({ id: user.id })
-				.from(user)
-				.where(
-					and(
-						eq(normalizedUserEmail, normalizedEmail),
-						isNull(user.authUserId),
-						isNull(user.deletedAt)
-					)
-				);
-			if (registeredEmail) magicLinkOnlyEmail = session.email;
+			// Only an owner of the address may learn whether it is registered, so an unverified session
+			// is always asked to verify by magic link.
+			if (!session.emailVerified) {
+				magicLinkOnlyEmail = session.email;
+			} else {
+				const normalizedEmail = session.email.trim().toLowerCase();
+				const [registeredEmail] = await event.locals.db
+					.select({ id: user.id })
+					.from(user)
+					.where(
+						and(
+							eq(normalizedUserEmail, normalizedEmail),
+							isNull(user.authUserId),
+							isNull(user.deletedAt)
+						)
+					);
+				if (registeredEmail) magicLinkOnlyEmail = session.email;
+			}
 		}
 
 		if (!magicLinkOnlyEmail && !errorMessage) {

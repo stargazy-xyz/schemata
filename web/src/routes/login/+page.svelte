@@ -89,7 +89,7 @@
 			{#if data.magicLinkOnlyEmail}
 				<Alert>
 					<AlertDescription>
-						登録済みのメンバーです。業務アカウントを安全に確認するため、登録メール宛てのログインリンクを使ってください。
+						業務アカウントを安全に確認するため、このメールアドレス宛てのログインリンクを使ってください。
 					</AlertDescription>
 				</Alert>
 			{/if}
