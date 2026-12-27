@@ -14,7 +14,7 @@
 
 メールリンクは Cloudflare Email Service の `EMAIL.send()` から送信する。メールアドレスの所有を検証するため、magic link は一度限りで有効期限付きとする。Google と Microsoft の profile は、プロバイダーが返す `email_verified` にかかわらず未確認として扱う。OAuth の email 一致や `emailVerified` だけでは業務ユーザーを紐付けない。
 
-メール所有確認前は業務アカウントを作成できない。OAuth で登録を開始した user は、`/signup` からそのメール宛ての magic link を要求し、確認後に登録を続ける。登録の有無は確認済みsessionの email についてだけ調べる。未確認sessionには、登録の有無にかかわらず同じ案内を出す。
+メール所有確認前は業務アカウントを作成できない。OAuth で登録を開始した user は、`/signup` からそのメール宛ての magic link を要求し、確認後に登録を続ける。登録の有無は確認済みsessionの email についてだけ調べる。未確認sessionには、登録の有無にかかわらず同じ案内を出す。案内を表示するログイン画面からは、ログアウトして別の方法を選べる。
 
 メール確認時に Better Auth が未確認 user の OAuth account と session を削除する。確認済みsessionから `/login/email-callback` で Google または Microsoft のアカウントを明示的に連携できる。Google / Microsoft のemail一致による暗黙連携は無効で、providerを連携するには現在の確認済みsessionが必要である。
 
