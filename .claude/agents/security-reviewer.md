@@ -1,7 +1,7 @@
 ---
 name: security-reviewer
 description: セキュリティ・認証・認可の監査。SQLインジェクション/XSS、秘密情報の露出、クライアントからのサーバ資源直アクセス、ロール別認可の網羅を確認する。認証・認可を触る PR で必須。
-model: claude-opus-4-8
+model: claude-opus-5-5
 effort: high
 tools: Read, Grep, Glob, Bash
 ---
