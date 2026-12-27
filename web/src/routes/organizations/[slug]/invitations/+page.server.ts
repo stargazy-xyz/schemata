@@ -6,6 +6,7 @@ import { getRuntimeEnvironment } from '#lib/server/runtime-environment.js';
 import { sendOrganizationInvitationEmail } from '#lib/server/invitation-email.js';
 import {
 	createOrganizationInvitation,
+	INVITATION_CREATION_LIMIT,
 	listOrganizationPendingInvitations,
 	revokeOrganizationInvitation,
 	type InvitationCreationResult
@@ -27,7 +28,11 @@ const CREATION_FAILURES: Record<
 		message: 'メールアドレスの確認が完了していないユーザーは招待できません'
 	},
 	'already-affiliated': { status: 409, message: 'このユーザーは既に組織に所属しています' },
-	duplicate: { status: 409, message: 'このメールアドレスには既に招待を送っています' }
+	duplicate: { status: 409, message: 'このメールアドレスには既に招待を送っています' },
+	'rate-limited': {
+		status: 429,
+		message: `招待の作成は、組織ごとに直近24時間で${INVITATION_CREATION_LIMIT}件までです。時間をおいてからやり直してください`
+	}
 };
 
 /** The organization and the signed-in user's membership in it, or null when either is missing. */

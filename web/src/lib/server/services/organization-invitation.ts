@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, gt, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, exists, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { canInviteWithRole, type MemberRole } from '#lib/members.js';
 import {
@@ -12,6 +12,8 @@ import type { DbClient } from '#lib/server/db/index.js';
 import { isDuplicatePendingInvitationError } from './unique-constraint-errors';
 
 export const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+export const INVITATION_CREATION_LIMIT = 20;
+export const INVITATION_CREATION_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export type InvitationCreationResult =
 	| { ok: true; invitationId: number; email: string }
@@ -22,7 +24,8 @@ export type InvitationCreationResult =
 				| 'user-not-found'
 				| 'email-unverified'
 				| 'already-affiliated'
-				| 'duplicate';
+				| 'duplicate'
+				| 'rate-limited';
 	  };
 
 export type InvitationAcceptanceResult =
@@ -31,6 +34,7 @@ export type InvitationAcceptanceResult =
 /**
  * Create a pending invitation for a registered, verified, unaffiliated user.
  * The caller must already have confirmed that the inviter is an active member of the organization.
+ * An organization may create `INVITATION_CREATION_LIMIT` invitations per rolling window.
  */
 export async function createOrganizationInvitation(
 	db: DbClient,
@@ -79,18 +83,47 @@ export async function createOrganizationInvitation(
 						lte(organizationInvitation.expiresAt, params.now)
 					)
 				),
+			// The limit is counted inside the insert so concurrent requests cannot pass it together.
+			// Every status counts, so ending an invitation does not free a slot.
 			db
 				.insert(organizationInvitation)
-				.values({
-					organizationId: params.organizationId,
-					email,
-					role: params.role,
-					invitedByUserId: params.inviter.id,
-					expiresAt: new Date(params.now.getTime() + INVITATION_LIFETIME_MS),
-					createdAt: params.now
-				})
+				.select(
+					db
+						.select({
+							id: sql<number | null>`null`.as('id'),
+							organizationId: sql<number>`${params.organizationId}`.as('organizationId'),
+							email: sql<string>`${email}`.as('email'),
+							role: sql<string>`${params.role}`.as('role'),
+							invitedByUserId: sql<number>`${params.inviter.id}`.as('invitedByUserId'),
+							status: sql<string>`'pending'`.as('status'),
+							expiresAt: sql<number>`${params.now.getTime() + INVITATION_LIFETIME_MS}`.as(
+								'expiresAt'
+							),
+							createdAt: sql<number>`${params.now.getTime()}`.as('createdAt'),
+							respondedAt: sql<Date | null>`null`.as('respondedAt')
+						})
+						.from(organization)
+						.where(
+							and(
+								eq(organization.id, params.organizationId),
+								sql`(${db
+									.select({ value: count() })
+									.from(organizationInvitation)
+									.where(
+										and(
+											eq(organizationInvitation.organizationId, params.organizationId),
+											gt(
+												organizationInvitation.createdAt,
+												new Date(params.now.getTime() - INVITATION_CREATION_WINDOW_MS)
+											)
+										)
+									)}) < ${INVITATION_CREATION_LIMIT}`
+							)
+						)
+				)
 				.returning({ id: organizationInvitation.id })
 		]);
+		if (insertedInvitations.length === 0) return { ok: false, reason: 'rate-limited' };
 		return { ok: true, invitationId: insertedInvitations[0].id, email };
 	} catch (error) {
 		if (isDuplicatePendingInvitationError(error)) return { ok: false, reason: 'duplicate' };
