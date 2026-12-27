@@ -20,6 +20,8 @@
 
 認証失敗のcallbackは `/login` に遷移する。期限切れ・使用済みリンク、OAuth失敗、連携失敗は、エラーコードを表示せず固定メッセージで案内する。
 
+プロバイダーの access / refresh token は `account.encryptOAuthTokens: true` で暗号化して保存する（`BETTER_AUTH_SECRET` が鍵）。`account.idToken`（IdP の利用者識別子・メールアドレス・氏名を含む JWT）は better-auth の `account.encryptOAuthTokens` の対象外のため、DB アダプタ（`web/src/lib/server/encrypted-id-token.ts`）が同じ鍵と方式で書き込み時に暗号化し、読み出し時に復号する（`/api/auth/get-access-token` と `/api/auth/account-info` は平文を使う）。復号できない値は無いものとして扱い、次のサインインで書き直す。平文で保存されている行はそのまま読め、同じ IdP で次にサインインしたときに暗号化される。
+
 ## セッションと業務ユーザー
 
 Better Auth が発行する HTTP-only Cookie を `hooks.server.ts` で検証し、Better Auth user と session を `locals` に設定する。`BETTER_AUTH_SECRET` または `BETTER_AUTH_URL` が未設定の場合と、session の取得に失敗した場合は未ログインとして扱う。認可は業務 `user.auth_user_id` と Better Auth user ID の一致で判定する。メールアドレスだけで業務データへのアクセスを許可しない。
