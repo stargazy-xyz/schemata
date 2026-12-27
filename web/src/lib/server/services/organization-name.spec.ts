@@ -182,12 +182,53 @@ describe('organization name length with local D1', () => {
 		});
 	});
 
-	describe('an organization saved with a longer name', () => {
-		it('can still be deleted by its owner', async () => {
+	describe('line breaks and control characters', () => {
+		const controlMessage = '組織名に改行や制御文字は使えません';
+		const invalidNames = ['a\nb', 'a\r\nb', 'a\tb', 'a\u0000b', 'a\u007fb', 'a\u0085b', 'a\u2028b'];
+
+		it.each(invalidNames)('rejects %j from the organizations page', async (name) => {
+			const session = await createUnaffiliatedUser();
+
+			const result = await createFromOrganizationsPage(session, name);
+
+			expect(result).toMatchObject({ status: 400, data: { error: controlMessage } });
+			expect(await findOrganizations(session.slug)).toHaveLength(0);
+		});
+
+		it.each(invalidNames)('rejects %j at corporate signup', async (name) => {
+			const session = await createAuthSession();
+			const savedCookies: string[] = [];
+
+			const result = await enterAtSignup(session, name, savedCookies);
+
+			expect(result).toMatchObject({ status: 400, data: { error: controlMessage } });
+			expect(savedCookies).toHaveLength(0);
+		});
+
+		it('rejects a signed cookie that carries one at the account step', async () => {
+			const session = await createAuthSession();
+
+			const result = await registerCorporateAccount(session, 'a\nb');
+
+			expect(result).toMatchObject({ status: 400 });
+			expect(await findOrganizations(session.slug)).toHaveLength(0);
+		});
+
+		it('accepts an emoji joined by a zero width joiner', async () => {
+			const session = await createUnaffiliatedUser();
+
+			await expect(createFromOrganizationsPage(session, '👩\u200d💻')).rejects.toMatchObject({
+				status: 303
+			});
+		});
+	});
+
+	describe('an organization saved with a name that is no longer accepted', () => {
+		it.each(['a'.repeat(80), 'a\nb'])('%j can still be deleted by its owner', async (name) => {
 			const session = await createUnaffiliatedUser();
 			const [saved] = await db
 				.insert(organization)
-				.values({ name: 'a'.repeat(80), slug: session.slug })
+				.values({ name, slug: session.slug })
 				.returning({ id: organization.id });
 			await db
 				.update(user)

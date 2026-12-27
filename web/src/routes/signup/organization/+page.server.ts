@@ -6,10 +6,7 @@ import {
 	PENDING_ORGANIZATION_COOKIE_NAME,
 	PENDING_ORGANIZATION_DURATION_SECONDS
 } from '#lib/server/session.js';
-import {
-	isOrganizationNameTooLong,
-	ORGANIZATION_NAME_TOO_LONG_ERROR
-} from '#lib/organization-name.js';
+import { organizationNameError } from '#lib/organization-name.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -43,9 +40,8 @@ export const actions: Actions = {
 			return fail(400, { name: name ?? '', slug: slug ?? '', error: '組織名を入力してください' });
 		}
 
-		if (isOrganizationNameTooLong(name)) {
-			return fail(400, { name, slug: slug ?? '', error: ORGANIZATION_NAME_TOO_LONG_ERROR });
-		}
+		const nameError = organizationNameError(name);
+		if (nameError) return fail(400, { name, slug: slug ?? '', error: nameError });
 
 		if (!slug || typeof slug !== 'string' || slug.trim() === '') {
 			return fail(400, {
