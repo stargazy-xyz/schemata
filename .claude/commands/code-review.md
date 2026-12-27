@@ -4,13 +4,15 @@ argument-hint: "[--from <base> --to <head>]"
 ---
 # /code-review
 
+> Claude Code / Codex で実装したときの、プロバイダーモード（delegation mode）のレビューと ocr の対象外の文書のレビューは、`.agents/rules/ocr-cross-review.md` の割り当てを優先する。以下の `ocr-delegate-reviewer` / `ocr-excluded-reviewer` などの担当は、相手の CLI が使えないときの代替である（他のエージェントは変更なし）。
+
 レビューの唯一の入口。手順の正本は `.claude/rules/common/code-review.md`、観点と指摘書式の正本は `REVIEW.md`。
 
 ## 手順
 1. 作業中の変更をローカルコミットし、レビュー範囲（1周目は `git merge-base origin/main HEAD` から HEAD、2周目以降は前回レビューした HEAD から HEAD。引数があればその範囲）の `git diff --name-only <from> <to>` で R0 / R1 / R2 を判定する
 2. 区分の reviewer を同じメッセージで並列起動する
-   - 全区分: `ocr-delegate-reviewer`（API モード優先、使えなければプロバイダーモード。モードの選び方は `.agents/rules/ocr-review.md`。同じ範囲を `--from <from> --to <to>` で `ocr` に渡す）
-   - 全区分: OCR が除外したファイル（Markdown などの文書、未対応拡張子）があるとき `ocr-excluded-reviewer`（`ocr-delegate-reviewer` と並列）
+   - 全区分: `ocr-delegate-reviewer`（API モード優先、使えなければプロバイダーモード。モードの選び方は `.agents/rules/ocr-review.md`。同じ範囲を `--from <from> --to <to>` で `ocr` に渡す）（Claude Code / Codex では代替時の担当。通常の担当は `.agents/rules/ocr-cross-review.md`）
+   - 全区分: OCR が除外したファイル（Markdown などの文書、未対応拡張子）があるとき `ocr-excluded-reviewer`（`ocr-delegate-reviewer` と並列）（Claude Code / Codex では代替時の担当。通常の担当は `.agents/rules/ocr-cross-review.md`）
    - R2: `security-reviewer`。migrations・DB を含めば `database-reviewer` も
 3. 指摘を統合し、ブロッキング指摘を修正担当へ渡す。修正担当は修正前に失敗テストまたはコード経路で再現を示し、再現できない指摘は棄却理由を記録する（security・database reviewer の Critical・High は reviewer が取り下げたときだけ棄却）
 4. 修正し、影響する検査を再実行して、修正をローカルコミットする
