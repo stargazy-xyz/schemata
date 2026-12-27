@@ -35,7 +35,8 @@ export type InvitationAcceptanceResult =
 
 /**
  * Record one invitation attempt, or return false when the organization or the inviter has none left.
- * Records older than the window are discarded here, so the table keeps only what the limits read.
+ * Every record older than the window is discarded here, including those of organizations and users
+ * that make no further attempts.
  */
 async function reserveInvitationAttempt(
 	db: DbClient,
@@ -53,12 +54,7 @@ async function reserveInvitationAttempt(
 	const [, reservedAttempts] = await db.batch([
 		db
 			.delete(organizationInvitationAttempt)
-			.where(
-				and(
-					or(sameOrganization, sameInviter),
-					lte(organizationInvitationAttempt.createdAt, windowStart)
-				)
-			),
+			.where(lte(organizationInvitationAttempt.createdAt, windowStart)),
 		// The limits are counted inside the insert so concurrent requests cannot pass them together.
 		db
 			.insert(organizationInvitationAttempt)

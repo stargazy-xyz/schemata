@@ -102,7 +102,7 @@
 | `created_at` | `integer` | NOT NULL（epoch ミリ秒） |
 
 - 宛先などの招待先の情報は保存しない
-- 組織削除では行を消さない。24時間を過ぎた行は、同じ組織または利用者の次の試行で削除する（[organizations-and-members.md](organizations-and-members.md)）
+- 組織削除では行を消さない。24時間を過ぎた行は、次にいずれかの招待が試行されたときにまとめて削除する（[organizations-and-members.md](organizations-and-members.md)）
 
 インデックス:
 

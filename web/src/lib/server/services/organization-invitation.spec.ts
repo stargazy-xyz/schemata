@@ -596,6 +596,21 @@ describe('organization invitations with local D1', () => {
 			expect(await readAttempts(fixture.organization.id)).toHaveLength(1);
 		});
 
+		it('discards expired records of organizations that are no longer used', async () => {
+			const fixture = await createOrganizationWithManagers();
+			const idle = await createOrganization();
+			const now = new Date();
+			await seedAttempts({
+				organizationId: idle.id,
+				count: 2,
+				createdAt: new Date(now.getTime() - INVITATION_ATTEMPT_WINDOW_MS)
+			});
+
+			await createAt(fixture, 'nobody@example.test', now);
+
+			expect(await readAttempts(idle.id)).toHaveLength(0);
+		});
+
 		it('records only the organization, the inviting user, and the time', async () => {
 			const fixture = await createOrganizationWithManagers();
 
