@@ -6,7 +6,7 @@ import { getRuntimeEnvironment } from '#lib/server/runtime-environment.js';
 import { sendOrganizationInvitationEmail } from '#lib/server/invitation-email.js';
 import {
 	createOrganizationInvitation,
-	INVITATION_CREATION_LIMIT,
+	INVITATION_ATTEMPT_LIMIT,
 	listOrganizationPendingInvitations,
 	revokeOrganizationInvitation,
 	type InvitationCreationResult
@@ -31,7 +31,7 @@ const CREATION_FAILURES: Record<
 	duplicate: { status: 409, message: 'このメールアドレスには既に招待を送っています' },
 	'rate-limited': {
 		status: 429,
-		message: `招待の作成は、組織ごとに直近24時間で${INVITATION_CREATION_LIMIT}件までです。時間をおいてからやり直してください`
+		message: `招待は、送れなかったものも含めて、組織ごと・利用者ごとに直近24時間で${INVITATION_ATTEMPT_LIMIT}回までです。時間をおいてからやり直してください`
 	}
 };
 
@@ -112,7 +112,7 @@ export const actions: Actions = {
 
 		const result = await createOrganizationInvitation(locals.db, {
 			organizationId: resolved.organization.id,
-			inviter: { id: currentUser.id, role: currentUser.role },
+			inviter: { id: currentUser.id, authUserId: resolved.session.uid, role: currentUser.role },
 			email,
 			role,
 			now: new Date()

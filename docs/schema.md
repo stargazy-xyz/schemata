@@ -90,6 +90,27 @@
 | `organization_invitation_pending_unique` | `organization_id`, `email` | UNIQUE、`WHERE status = 'pending'` |
 | `organization_invitation_email_status_index` | `email`, `status` | 通常 |
 
+### `organization_invitation_attempt`
+
+招待の回数制限に使う、試行1回につき1行の記録。
+
+| カラム | 型 | 制約 |
+| --- | --- | --- |
+| `id` | `integer AUTOINCREMENT` | PK |
+| `organization_id` | `integer` | NOT NULL（FK なし） |
+| `inviter_auth_user_id` | `text` | NOT NULL（招待者の Better Auth user ID、FK なし） |
+| `created_at` | `integer` | NOT NULL（epoch ミリ秒） |
+
+- 宛先などの招待先の情報は保存しない
+- 組織削除では行を消さない。24時間を過ぎた行は、同じ組織または利用者の次の試行で削除する（[organizations-and-members.md](organizations-and-members.md)）
+
+インデックス:
+
+| 名前 | 対象 | 種別 |
+| --- | --- | --- |
+| `organization_invitation_attempt_organization_index` | `organization_id`, `created_at` | 通常 |
+| `organization_invitation_attempt_inviter_index` | `inviter_auth_user_id`, `created_at` | 通常 |
+
 ### Better Auth テーブル
 
 認証情報は業務 `user` と分離して保存する。テーブル名は `auth_user`、`auth_session`、`auth_account`、`auth_verification`、`auth_rate_limit`、`auth_email_lock`。Better Auth 由来の列と制約は Better Auth 1.7 の Drizzle スキーマに合わせ、`session_epoch` 列と `auth_email_lock` はこのアプリで追加する。
@@ -175,6 +196,7 @@ SvelteKit テンプレート由来で、アプリコードから参照してい�
 - `0004_thin_victor_mancha.sql`: `user.email` と `user.auth_user_id` の UNIQUE を論理削除行を除く部分ユニークインデックスへ置き換え、`user.organization_id` と `project.user_id` にインデックスを作成
 - `0005_fast_clint_barton.sql`: `organization_invitation` テーブルと、承諾待ち招待の部分ユニークインデックス、宛先と状態のインデックスを作成
 - `0006_new_skrulls.sql`: `organization.slug` の UNIQUE を論理削除行を除く部分ユニークインデックスへ置き換え
+- `0007_robust_raza.sql`: `organization_invitation_attempt` テーブルと、組織別・招待者別の件数確認用インデックスを作成
 - 生成: `pnpm run db:generate`（`drizzle-kit generate`）
 - ローカル適用: `pnpm run db:migrate`（`wrangler d1 migrations apply DB --local`）
 - スキーマを変更したら **同一コミットで** このドキュメントとマイグレーションを更新する（`.claude/rules/common/doc-sync.md`）

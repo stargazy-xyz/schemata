@@ -6,14 +6,16 @@ import {
 	normalizedUserEmail,
 	organization,
 	organizationInvitation,
+	organizationInvitationAttempt,
 	user
 } from '#lib/server/db/schema.js';
 import type { DbClient } from '#lib/server/db/index.js';
 import { isDuplicatePendingInvitationError } from './unique-constraint-errors';
 
 export const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
-export const INVITATION_CREATION_LIMIT = 20;
-export const INVITATION_CREATION_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** Attempts allowed per window, both for one organization and for one inviting user. */
+export const INVITATION_ATTEMPT_LIMIT = 20;
+export const INVITATION_ATTEMPT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export type InvitationCreationResult =
 	| { ok: true; invitationId: number; email: string }
@@ -32,20 +34,78 @@ export type InvitationAcceptanceResult =
 	{ ok: true } | { ok: false; reason: 'not-found' | 'already-affiliated' };
 
 /**
+ * Record one invitation attempt, or return false when the organization or the inviter has none left.
+ * Records older than the window are discarded here, so the table keeps only what the limits read.
+ */
+async function reserveInvitationAttempt(
+	db: DbClient,
+	params: { organizationId: number; inviterAuthUserId: string; now: Date }
+): Promise<boolean> {
+	const windowStart = new Date(params.now.getTime() - INVITATION_ATTEMPT_WINDOW_MS);
+	const sameOrganization = eq(organizationInvitationAttempt.organizationId, params.organizationId);
+	const sameInviter = eq(organizationInvitationAttempt.inviterAuthUserId, params.inviterAuthUserId);
+	const attemptsInWindow = (owner: typeof sameOrganization) =>
+		db
+			.select({ value: count() })
+			.from(organizationInvitationAttempt)
+			.where(and(owner, gt(organizationInvitationAttempt.createdAt, windowStart)));
+
+	const [, reservedAttempts] = await db.batch([
+		db
+			.delete(organizationInvitationAttempt)
+			.where(
+				and(
+					or(sameOrganization, sameInviter),
+					lte(organizationInvitationAttempt.createdAt, windowStart)
+				)
+			),
+		// The limits are counted inside the insert so concurrent requests cannot pass them together.
+		db
+			.insert(organizationInvitationAttempt)
+			.select(
+				db
+					.select({
+						id: sql<number | null>`null`.as('id'),
+						organizationId: sql<number>`${params.organizationId}`.as('organizationId'),
+						inviterAuthUserId: sql<string>`${params.inviterAuthUserId}`.as('inviterAuthUserId'),
+						createdAt: sql<number>`${params.now.getTime()}`.as('createdAt')
+					})
+					.from(organization)
+					.where(
+						and(
+							eq(organization.id, params.organizationId),
+							sql`(${attemptsInWindow(sameOrganization)}) < ${INVITATION_ATTEMPT_LIMIT}`,
+							sql`(${attemptsInWindow(sameInviter)}) < ${INVITATION_ATTEMPT_LIMIT}`
+						)
+					)
+			)
+			.returning({ id: organizationInvitationAttempt.id })
+	]);
+	return reservedAttempts.length > 0;
+}
+
+/**
  * Create a pending invitation for a registered, verified, unaffiliated user.
  * The caller must already have confirmed that the inviter is an active member of the organization.
- * An organization may create `INVITATION_CREATION_LIMIT` invitations per rolling window.
+ * Every call uses up one rate-limited attempt, whether or not an invitation results.
  */
 export async function createOrganizationInvitation(
 	db: DbClient,
 	params: {
 		organizationId: number;
-		inviter: { id: number; role: MemberRole };
+		inviter: { id: number; authUserId: string; role: MemberRole };
 		email: string;
 		role: MemberRole;
 		now: Date;
 	}
 ): Promise<InvitationCreationResult> {
+	// Before any check on the invitee, so a limited caller learns nothing about the address.
+	const reserved = await reserveInvitationAttempt(db, {
+		organizationId: params.organizationId,
+		inviterAuthUserId: params.inviter.authUserId,
+		now: params.now
+	});
+	if (!reserved) return { ok: false, reason: 'rate-limited' };
 	if (!canInviteWithRole(params.inviter.role, params.role)) {
 		return { ok: false, reason: 'role-not-allowed' };
 	}
@@ -83,47 +143,18 @@ export async function createOrganizationInvitation(
 						lte(organizationInvitation.expiresAt, params.now)
 					)
 				),
-			// The limit is counted inside the insert so concurrent requests cannot pass it together.
-			// Every status counts, so ending an invitation does not free a slot.
 			db
 				.insert(organizationInvitation)
-				.select(
-					db
-						.select({
-							id: sql<number | null>`null`.as('id'),
-							organizationId: sql<number>`${params.organizationId}`.as('organizationId'),
-							email: sql<string>`${email}`.as('email'),
-							role: sql<string>`${params.role}`.as('role'),
-							invitedByUserId: sql<number>`${params.inviter.id}`.as('invitedByUserId'),
-							status: sql<string>`'pending'`.as('status'),
-							expiresAt: sql<number>`${params.now.getTime() + INVITATION_LIFETIME_MS}`.as(
-								'expiresAt'
-							),
-							createdAt: sql<number>`${params.now.getTime()}`.as('createdAt'),
-							respondedAt: sql<Date | null>`null`.as('respondedAt')
-						})
-						.from(organization)
-						.where(
-							and(
-								eq(organization.id, params.organizationId),
-								sql`(${db
-									.select({ value: count() })
-									.from(organizationInvitation)
-									.where(
-										and(
-											eq(organizationInvitation.organizationId, params.organizationId),
-											gt(
-												organizationInvitation.createdAt,
-												new Date(params.now.getTime() - INVITATION_CREATION_WINDOW_MS)
-											)
-										)
-									)}) < ${INVITATION_CREATION_LIMIT}`
-							)
-						)
-				)
+				.values({
+					organizationId: params.organizationId,
+					email,
+					role: params.role,
+					invitedByUserId: params.inviter.id,
+					expiresAt: new Date(params.now.getTime() + INVITATION_LIFETIME_MS),
+					createdAt: params.now
+				})
 				.returning({ id: organizationInvitation.id })
 		]);
-		if (insertedInvitations.length === 0) return { ok: false, reason: 'rate-limited' };
 		return { ok: true, invitationId: insertedInvitations[0].id, email };
 	} catch (error) {
 		if (isDuplicatePendingInvitationError(error)) return { ok: false, reason: 'duplicate' };
