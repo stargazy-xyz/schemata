@@ -13,9 +13,13 @@ import type { DbClient } from '#lib/server/db/index.js';
 import { isDuplicatePendingInvitationError } from './unique-constraint-errors';
 
 export const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
-/** Attempts allowed per window, both for one organization and for one inviting user. */
+/**
+ * Attempts allowed per window, both for one organization and for one inviting user. Invitations and
+ * direct member additions share it, because each of them reveals whether an address is registered.
+ */
 export const INVITATION_ATTEMPT_LIMIT = 20;
 export const INVITATION_ATTEMPT_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const INVITATION_ATTEMPT_LIMIT_ERROR = `招待とメンバー追加は、失敗したものも含めて、組織ごと・利用者ごとに直近24時間で合わせて${INVITATION_ATTEMPT_LIMIT}回までです。時間をおいてからやり直してください`;
 
 export type InvitationCreationResult =
 	| { ok: true; invitationId: number; email: string }
@@ -34,11 +38,11 @@ export type InvitationAcceptanceResult =
 	{ ok: true } | { ok: false; reason: 'not-found' | 'already-affiliated' };
 
 /**
- * Record one invitation attempt, or return false when the organization or the inviter has none left.
+ * Record one invitation or member addition attempt, or return false when the organization or the inviter has none left.
  * Every record older than the window is discarded here, including those of organizations and users
  * that make no further attempts.
  */
-async function reserveInvitationAttempt(
+export async function reserveInvitationAttempt(
 	db: DbClient,
 	params: { organizationId: number; inviterAuthUserId: string; now: Date }
 ): Promise<boolean> {

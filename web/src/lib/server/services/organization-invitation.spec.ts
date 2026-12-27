@@ -394,7 +394,7 @@ describe('organization invitations with local D1', () => {
 
 	describe('limiting invitation attempts', () => {
 		const limitMessage =
-			'招待は、送れなかったものも含めて、組織ごと・利用者ごとに直近24時間で20回までです。時間をおいてからやり直してください';
+			'招待とメンバー追加は、失敗したものも含めて、組織ごと・利用者ごとに直近24時間で合わせて20回までです。時間をおいてからやり直してください';
 
 		type Fixture = Awaited<ReturnType<typeof createOrganizationWithManagers>>;
 

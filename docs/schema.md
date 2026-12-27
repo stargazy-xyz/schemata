@@ -92,17 +92,17 @@
 
 ### `organization_invitation_attempt`
 
-招待の回数制限に使う、試行1回につき1行の記録。
+招待とメンバー追加の回数制限に使う、試行1回につき1行の記録。
 
 | カラム | 型 | 制約 |
 | --- | --- | --- |
 | `id` | `integer AUTOINCREMENT` | PK |
 | `organization_id` | `integer` | NOT NULL（FK なし） |
-| `inviter_auth_user_id` | `text` | NOT NULL（招待者の Better Auth user ID、FK なし） |
+| `inviter_auth_user_id` | `text` | NOT NULL（操作した利用者の Better Auth user ID、FK なし） |
 | `created_at` | `integer` | NOT NULL（epoch ミリ秒） |
 
 - 宛先などの招待先の情報は保存しない
-- 組織削除では行を消さない。24時間を過ぎた行は、次にいずれかの招待が試行されたときにまとめて削除する（[organizations-and-members.md](organizations-and-members.md)）
+- 組織削除では行を消さない。24時間を過ぎた行は、次にいずれかの招待かメンバー追加が試行されたときにまとめて削除する（[organizations-and-members.md](organizations-and-members.md)）
 
 インデックス:
 
