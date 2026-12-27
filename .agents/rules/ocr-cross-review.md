@@ -28,6 +28,8 @@ agents_md_when: ocr のコードレビュー（自分の差分の確認、PR の
 
 リポジトリのルートで実行する。まず、レビュー担当へ渡す入力をリポジトリの外に作る。指示文、`ocr delegate preview` と `ocr delegate rule` の出力、対象ファイル（対象外の文書を含む）の差分を入れる。`.env*`、鍵、認証情報などの秘密情報を含むファイルは入れず、`skipped` にして理由を書く。
 
+リポジトリのルートに `REVIEW.md` があるときは、下の `ocr delegate preview` に `--background-file REVIEW.md` を付ける（内容は preview の出力に入り、レビュー担当に渡る）。作業固有の要件や前回の指摘一覧があるときは、秘密情報を除いて指示文にも書く。
+
 ```bash
 dir="$(mktemp -d)"
 cat > "$dir/input.md" <<'PROMPT'
