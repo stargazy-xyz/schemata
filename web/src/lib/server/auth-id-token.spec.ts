@@ -360,8 +360,10 @@ describe('保存済みトークンの一括暗号化', { timeout: 30_000 }, () =
 	it('鍵が合わない、または照合できないときは書き込まない', async () => {
 		await seed();
 		const before = await stored();
+		// 鍵の照合を省く指定は無い。
+		const skip: object = { withoutKeyCheck: true };
 		const wrong = { BETTER_AUTH_SECRET: 'w'.repeat(40) };
-		expect(await run({ apply: true, withoutKeyCheck: true }, wrong)).toMatchObject({
+		expect(await run({ apply: true, ...skip }, wrong)).toMatchObject({
 			keyCheck: 'failed',
 			refused: true
 		});
@@ -373,10 +375,16 @@ describe('保存済みトークンの一括暗号化', { timeout: 30_000 }, () =
 			updated: 0
 		});
 		expect((await stored()).accessToken).toBe('plain-access');
-		expect(await run({ apply: true, withoutKeyCheck: true })).toMatchObject({
-			updated: 3,
-			refused: false
+		expect(await run({ apply: true, ...skip })).toMatchObject({
+			keyCheck: 'no-sample',
+			refused: true,
+			updated: 0
 		});
+		// 一度サインインしてアプリが現行の鍵で書いた値があれば適用できる。
+		await signIn(buildAuth());
+		await write('id_token', 'header.payload.signature');
+		expect(await run({ apply: true })).toMatchObject({ keyCheck: 'ok', refused: false, failed: 0 });
+		expect((await stored()).idToken).not.toBe('header.payload.signature');
 		await expect(run({}, {})).rejects.toThrow('BETTER_AUTH_SECRET');
 	});
 

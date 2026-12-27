@@ -4,21 +4,23 @@
 // 手順(web/ で実行する):
 //   1. ID トークンを暗号化・復号する Worker を先にデプロイする。古い Worker は暗号文の ID トークンを読めず、
 //      平文も書き続ける。適用後は、この版より前の Worker へ戻さない。
-//   2. 復元点を控える: pnpm exec wrangler d1 time-travel info DB --config wrangler.production.jsonc
-//   3. デプロイ先と同じ鍵を環境変数で渡す(コマンドラインやリポジトリのファイルに書かない)。
+//   2. デプロイ先で Google / Apple などの OAuth サインインを 1 回行う(メール・パスワードではトークンが保存されない)。
+//      アプリが現行の鍵・形式・版で書いた暗号文ができ、--apply の鍵の照合に使う。
+//   3. 復元点を控える: pnpm exec wrangler d1 time-travel info DB --config wrangler.production.jsonc
+//   4. デプロイ先と同じ鍵を環境変数で渡す(コマンドラインやリポジトリのファイルに書かない)。
 //        IFS= read -rs BETTER_AUTH_SECRET && export BETTER_AUTH_SECRET
 //      Worker に BETTER_AUTH_SECRETS を設定している場合はそれも同じように渡し、していなければ unset BETTER_AUTH_SECRETS。
-//   4. node scripts/encrypt-oauth-tokens.ts --remote --config wrangler.production.jsonc            # 件数の確認
-//   5. node scripts/encrypt-oauth-tokens.ts --remote --config wrangler.production.jsonc --apply    # 書き込み
-//   6. 4 をもう一度実行して plaintext が 0 になったことを確かめる。
+//   5. node scripts/encrypt-oauth-tokens.ts --remote --config wrangler.production.jsonc            # 件数の確認(keyCheck が ok であること)
+//   6. node scripts/encrypt-oauth-tokens.ts --remote --config wrangler.production.jsonc --apply    # 書き込み
+//   7. 5 をもう一度実行して plaintext が 0 になったことを確かめる。
 //      failed は DB が書き込みを拒否した件数で、その行は平文のまま残る(次のサインインで書き直される)。
 //      changed は実行中に行が変わった件数で、もう一度適用する。
-//   7. unset BETTER_AUTH_SECRET BETTER_AUTH_SECRETS
+//   8. unset BETTER_AUTH_SECRET BETTER_AUTH_SECRETS
 // Time Travel の保持期間内の復元点や取得済みの export には平文が残る。適用前の時点へ復元したら再実行し、
 // 不要な export は削除する。
 //
-// --apply は、直近の暗号文をすべて復号でき、書き込むのと同じ形式の暗号文があるときだけ書き込む。無いときは、
-// デプロイ先で一度サインインしてから実行し直す(鍵を別の方法で確かめたなら --without-key-check)。
+// --apply は、直近の暗号文をすべて復号でき、書き込むのと同じ形式・版の暗号文があるときだけ書き込む。照合を省く方法は
+// ない。keyCheck が no-sample なら 2 のサインインを行い、failed なら渡した鍵がデプロイ先と同じかを確かめる。
 // ローカルの D1 で試すときは --remote の代わりに --local(保存先を変えるなら --persist-to <dir>)。
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -35,8 +37,7 @@ const { values: args } = parseArgs({
 		env: { type: 'string' },
 		config: { type: 'string', default: 'wrangler.jsonc' },
 		'persist-to': { type: 'string' },
-		apply: { type: 'boolean' },
-		'without-key-check': { type: 'boolean' }
+		apply: { type: 'boolean' }
 	}
 });
 if (args.local === args.remote) {
@@ -89,10 +90,7 @@ try {
 				}
 	});
 	dispose = platform.dispose;
-	const result = await backfillOAuthTokens(platform.env.DB, process.env, {
-		apply: args.apply,
-		withoutKeyCheck: args['without-key-check']
-	});
+	const result = await backfillOAuthTokens(platform.env.DB, process.env, { apply: args.apply });
 	console.log(result);
 	if (result.refused) console.error(`nothing was written: key check ${result.keyCheck}`);
 	if (result.refused || result.failed > 0) process.exitCode = 1;

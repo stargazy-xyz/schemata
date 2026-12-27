@@ -44,7 +44,7 @@ async function tokenContext(env: Record<string, string | undefined>) {
 export async function backfillOAuthTokens(
 	db: D1Database,
 	env: Record<string, string | undefined>,
-	{ apply = false, withoutKeyCheck = false, batchSize = 500 } = {}
+	{ apply = false, batchSize = 500 } = {}
 ): Promise<BackfillResult> {
 	const context = await tokenContext(env);
 	const columns = COLUMNS.join(', ');
@@ -69,8 +69,7 @@ export async function backfillOAuthTokens(
 			break;
 		}
 	}
-	const refused =
-		apply && (keyCheck === 'failed' || (keyCheck === 'no-sample' && !withoutKeyCheck));
+	const refused = apply && keyCheck !== 'ok';
 	const result: BackfillResult = {
 		plaintext: 0,
 		encrypted: 0,
