@@ -224,20 +224,30 @@ describe('organization detail routes with local D1', () => {
 			expect(await readRole(org.member.id)).toBe('member');
 		});
 
-		it('rejects promoting a member of another organization', async () => {
-			const org = await createOrganization();
-			const otherOrg = await createOrganization();
+		it.each(['unregistered', 'unaffiliated', 'another organization'] as const)(
+			'answers a %s address the same way as any address outside the organization',
+			async (kind) => {
+				const org = await createOrganization();
+				const otherOrg = await createOrganization();
+				const unaffiliated = await createUser('member', null);
+				const emails = {
+					unregistered: 'nobody@example.test',
+					unaffiliated: unaffiliated.email,
+					'another organization': otherOrg.member.email
+				};
 
-			const result = await actions.addAdmin(
-				actionEvent(org.owner.session, String(org.id), { email: otherOrg.member.email })
-			);
+				const result = await actions.addAdmin(
+					actionEvent(org.owner.session, String(org.id), { email: emails[kind] })
+				);
 
-			expect(result).toMatchObject({
-				status: 400,
-				data: { error: 'このユーザーは別の組織に所属しています' }
-			});
-			expect(await readRole(otherOrg.member.id)).toBe('member');
-		});
+				expect(result).toMatchObject({
+					status: 400,
+					data: { error: 'この組織に該当するメンバーが見つかりません' }
+				});
+				expect(await readRole(unaffiliated.id)).toBe('member');
+				expect(await readRole(otherOrg.member.id)).toBe('member');
+			}
+		);
 
 		it('rejects an unauthenticated request, an invalid id, and a missing email', async () => {
 			const org = await createOrganization();

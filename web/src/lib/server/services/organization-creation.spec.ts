@@ -209,9 +209,9 @@ describe('createOrganizationForOwner with local D1', () => {
 			.returning({ id: user.id });
 		const [owner] = await db.select({ id: user.id }).from(user).where(eq(user.email, ownerEmail));
 		const repository = createOrganizationRepository(db);
-		const originalFindUserByEmail = repository.findUserByEmail.bind(repository);
-		repository.findUserByEmail = async (email) => {
-			const targetUser = await originalFindUserByEmail(email);
+		const originalFindMemberByEmail = repository.findMemberByEmail.bind(repository);
+		repository.findMemberByEmail = async (organizationId, email) => {
+			const targetUser = await originalFindMemberByEmail(organizationId, email);
 			if (!targetUser) return targetUser;
 			await db.update(authUser).set({ emailVerified: false }).where(eq(authUser.id, authUserId));
 			return targetUser;
@@ -441,8 +441,10 @@ describe('createOrganizationForOwner with local D1', () => {
 		expect(createdMember?.organizationId).toBe(createdOrganization.id);
 		expect(await addMember('öther@example.test')).toMatchObject({ status: 409 });
 
-		const foundMember =
-			await createOrganizationRepository(db).findUserByEmail('ÖTHER@EXAMPLE.TEST');
+		const foundMember = await createOrganizationRepository(db).findMemberByEmail(
+			createdOrganization.id,
+			'ÖTHER@EXAMPLE.TEST'
+		);
 		expect(foundMember?.id).toBe(createdMember?.id);
 	});
 
