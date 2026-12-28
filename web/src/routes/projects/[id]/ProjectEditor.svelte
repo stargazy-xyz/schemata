@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { getContext, onMount, untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
-	import { beforeNavigate } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import {
 		ArrowLeft,
 		ChevronRight,
@@ -10,8 +10,10 @@
 		FilePlus2,
 		FolderOpen,
 		HardDriveUpload,
+		Trash2,
 		X
 	} from '@lucide/svelte';
+	import ProjectDeleteDialog from '#lib/components/ProjectDeleteDialog.svelte';
 	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
 	import {
 		DEFAULT_SPLIT_RATIO,
@@ -32,6 +34,7 @@
 		openDbmlFile,
 		writeToFileHandle
 	} from '#lib/file-system.js';
+	import { requestProjectDelete } from '#lib/project-delete.js';
 	import { SAVE_FAILED_MESSAGE, interpretSaveResult, type SaveOutcome } from '#lib/project-save.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PageData } from './$types';
@@ -88,14 +91,27 @@
 
 	const DISCARD_CONFIRM_MESSAGE = '未保存の変更があります。破棄して移動しますか？';
 
+	let deleteTarget = $state<{ id: number; name: string } | null>(null);
+	let isDeleted = false;
+
+	async function deleteProject(target: { id: number }) {
+		const outcome = await requestProjectDelete(target.id);
+		if (outcome.deleted || outcome.notFound) {
+			// 削除済み、または対象が見つからない場合は、未保存の編集を破棄して一覧へ戻る。離脱確認は出さない
+			isDeleted = true;
+			await goto('/projects');
+		}
+		return outcome;
+	}
+
 	// A "leave" navigation (tab close, reload, external URL) can only be held by the browser's native prompt.
 	beforeNavigate((navigation) => {
-		if (!isEdited) return;
+		if (isDeleted || !isEdited) return;
 		if (navigation.type === 'leave' || !confirm(DISCARD_CONFIRM_MESSAGE)) navigation.cancel();
 	});
 
 	function handleBeforeUnload(event: BeforeUnloadEvent) {
-		if (isEdited) event.preventDefault();
+		if (isEdited && !isDeleted) event.preventDefault();
 	}
 
 	function describeFailure(prefix: string, error: unknown): string {
@@ -318,7 +334,17 @@
 				<ArrowLeft />
 			</Button>
 			<span class="truncate text-sm font-medium">{project.name}</span>
-			<ThemeToggle class="ml-auto" />
+			<Button
+				variant="ghost"
+				size="sm"
+				class="ml-auto text-muted-foreground hover:text-destructive max-lg:min-h-11"
+				onclick={() => (deleteTarget = { id: project.id, name: project.name })}
+				aria-label="プロジェクトを削除"
+			>
+				<Trash2 />
+				<span class="hidden sm:inline">削除</span>
+			</Button>
+			<ThemeToggle />
 		</header>
 
 		{@render errorBanner()}
@@ -457,6 +483,19 @@
 							<Download />
 							<span class="hidden lg:inline">ダウンロード</span>
 						</Button>
+						<Button
+							variant="ghost"
+							size="sm"
+							class="text-muted-foreground hover:text-destructive"
+							onclick={() => {
+								closeTools();
+								deleteTarget = { id: project.id, name: project.name };
+							}}
+							aria-label="プロジェクトを削除"
+						>
+							<Trash2 />
+							<span class="hidden lg:inline">削除</span>
+						</Button>
 						<HelpTooltip />
 						<ThemeToggle />
 					</div>
@@ -533,3 +572,5 @@
 		</SplitPane>
 	</div>
 {/if}
+
+<ProjectDeleteDialog bind:target={deleteTarget} onconfirm={deleteProject} />

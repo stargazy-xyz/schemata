@@ -4,6 +4,7 @@ import { render } from 'vitest-browser-svelte';
 import type { ComponentProps } from 'svelte';
 import '../../layout.css';
 import { isFileSystemAccessSupported, openDbmlFile } from '#lib/file-system.js';
+import { goto } from '$app/navigation';
 import ProjectPage from './+page.svelte';
 
 vi.mock('#lib/file-system.js', { spy: true });
@@ -13,6 +14,7 @@ const navigationHooks = vi.hoisted(() => ({
 }));
 type FakeNavigation = { type: string; cancel: () => void };
 vi.mock('$app/navigation', () => ({
+	goto: vi.fn(),
 	beforeNavigate: (callback: (navigation: FakeNavigation) => void) => {
 		navigationHooks.beforeNavigate = callback;
 	}
@@ -568,5 +570,51 @@ describe('/projects/[id] page', () => {
 			await page.viewport(320, 240);
 			await expect.element(helpPanel).toHaveAttribute('tabindex', '0');
 		});
+	});
+
+	it('deletes the project after confirmation and leaves without the unsaved-changes prompt', async () => {
+		const fetchSpy = vi
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValue(actionResponse({ type: 'success', status: 200 }));
+		onTestFinished(() => fetchSpy.mockRestore());
+		await renderProjectPage(createProject({ id: 5, name: 'Project Five', dbmlContent: '' }));
+		await page.getByRole('button', { name: /新規作成/ }).click();
+		await expect.element(saveStatus()).toHaveAttribute('data-state', 'unsaved');
+
+		const moreActions = page.getByRole('button', { name: 'その他の操作' });
+		if (moreActions.query()) await moreActions.click();
+		await page.getByRole('button', { name: 'プロジェクトを削除' }).click();
+		const dialog = page.getByRole('dialog', { name: 'プロジェクトを削除' });
+		await expect.element(dialog.getByText('Project Five')).toBeVisible();
+		await dialog.getByRole('button', { name: '削除する' }).click();
+
+		await vi.waitFor(() => expect(goto).toHaveBeenCalledWith('/projects'));
+		const [url, init] = fetchSpy.mock.calls[0];
+		expect(url).toBe('/projects?/delete');
+		const body = init?.body;
+		expect(body).toBeInstanceOf(FormData);
+		expect(body instanceof FormData && body.get('projectId')).toBe('5');
+		const cancel = vi.fn();
+		const hook = navigationHooks.beforeNavigate;
+		if (!hook) throw new Error('beforeNavigate is not registered');
+		hook({ type: 'goto', cancel });
+		expect(cancel).not.toHaveBeenCalled();
+	});
+
+	it('keeps the project and shows the server message when deletion fails', async () => {
+		const fetchSpy = vi
+			.spyOn(globalThis, 'fetch')
+			.mockResolvedValue(
+				actionResponse({ type: 'error', status: 500, error: { message: 'boom' } })
+			);
+		onTestFinished(() => fetchSpy.mockRestore());
+		await renderProjectPage(createProject({ id: 5, name: 'Project Five', dbmlContent: '' }));
+
+		await page.getByRole('button', { name: 'プロジェクトを削除' }).click();
+		const dialog = page.getByRole('dialog', { name: 'プロジェクトを削除' });
+		await dialog.getByRole('button', { name: '削除する' }).click();
+
+		await expect.element(dialog.getByRole('alert')).toBeVisible();
+		expect(goto).not.toHaveBeenCalled();
 	});
 });
