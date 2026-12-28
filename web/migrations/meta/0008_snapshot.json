@@ -1,7 +1,7 @@
 {
 	"version": "6",
 	"dialect": "sqlite",
-	"id": "c6b01729-6788-41d7-83ed-93ddb2080310",
+	"id": "f4fc790d-bff5-499d-9008-3b762fd3528d",
 	"prevId": "3f2cf427-45d6-4610-b4b8-0f093f370da7",
 	"tables": {
 		"auth_account": {
@@ -718,114 +718,6 @@
 					"onUpdate": "no action"
 				}
 			},
-			"compositePrimaryKeys": {},
-			"uniqueConstraints": {},
-			"checkConstraints": {}
-		},
-		"project_share": {
-			"name": "project_share",
-			"columns": {
-				"id": {
-					"name": "id",
-					"type": "integer",
-					"primaryKey": true,
-					"notNull": true,
-					"autoincrement": true
-				},
-				"project_id": {
-					"name": "project_id",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"shared_with_user_id": {
-					"name": "shared_with_user_id",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"permission": {
-					"name": "permission",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"created_at": {
-					"name": "created_at",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false,
-					"default": "(unixepoch() * 1000)"
-				}
-			},
-			"indexes": {
-				"project_share_project_user_unique": {
-					"name": "project_share_project_user_unique",
-					"columns": ["project_id", "shared_with_user_id"],
-					"isUnique": true
-				},
-				"project_share_user_id_index": {
-					"name": "project_share_user_id_index",
-					"columns": ["shared_with_user_id"],
-					"isUnique": false
-				}
-			},
-			"foreignKeys": {
-				"project_share_project_id_project_id_fk": {
-					"name": "project_share_project_id_project_id_fk",
-					"tableFrom": "project_share",
-					"tableTo": "project",
-					"columnsFrom": ["project_id"],
-					"columnsTo": ["id"],
-					"onDelete": "no action",
-					"onUpdate": "no action"
-				},
-				"project_share_shared_with_user_id_user_id_fk": {
-					"name": "project_share_shared_with_user_id_user_id_fk",
-					"tableFrom": "project_share",
-					"tableTo": "user",
-					"columnsFrom": ["shared_with_user_id"],
-					"columnsTo": ["id"],
-					"onDelete": "no action",
-					"onUpdate": "no action"
-				}
-			},
-			"compositePrimaryKeys": {},
-			"uniqueConstraints": {},
-			"checkConstraints": {}
-		},
-		"task": {
-			"name": "task",
-			"columns": {
-				"id": {
-					"name": "id",
-					"type": "integer",
-					"primaryKey": true,
-					"notNull": true,
-					"autoincrement": true
-				},
-				"title": {
-					"name": "title",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"priority": {
-					"name": "priority",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false,
-					"default": 1
-				}
-			},
-			"indexes": {},
-			"foreignKeys": {},
 			"compositePrimaryKeys": {},
 			"uniqueConstraints": {},
 			"checkConstraints": {}

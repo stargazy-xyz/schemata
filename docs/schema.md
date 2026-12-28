@@ -168,16 +168,6 @@ Drizzle のスナップショットはトリガを追跡しない。`drizzle-kit
 - `(project_id, shared_with_user_id)` に UNIQUE インデックス `project_share_project_user_unique`、`shared_with_user_id` に通常インデックスを持つ
 - 所有者（`project.user_id`）の行は持たない
 
-### `task`
-
-| カラム     | 型                      | 制約                  |
-| ---------- | ----------------------- | --------------------- |
-| `id`       | `integer AUTOINCREMENT` | PK                    |
-| `title`    | `text`                  | NOT NULL              |
-| `priority` | `integer`               | NOT NULL, DEFAULT `1` |
-
-SvelteKit テンプレート由来で、アプリコードから参照していない（[known-gaps.md](known-gaps.md)）。
-
 ## 外部キー
 
 | 参照元                 | 参照先            | ON DELETE / ON UPDATE |
@@ -212,7 +202,8 @@ SvelteKit テンプレート由来で、アプリコードから参照してい�
 - `0005_fast_clint_barton.sql`: `organization_invitation` テーブルと、承諾待ち招待の部分ユニークインデックス、宛先と状態のインデックスを作成
 - `0006_new_skrulls.sql`: `organization.slug` の UNIQUE を論理削除行を除く部分ユニークインデックスへ置き換え
 - `0007_robust_raza.sql`: `organization_invitation_attempt` テーブルと、組織別・招待者別の件数確認用インデックスを作成
-- `0008_project_share.sql`: `project_share` と2つのインデックスを作成
+- `0008_glamorous_sister_grimm.sql`: `task` テーブルを削除
+- `0009_project_share.sql`: `project_share` と2つのインデックスを作成
 - 生成: `pnpm run db:generate`（`drizzle-kit generate`）
 - ローカル適用: `pnpm run db:migrate`（`wrangler d1 migrations apply DB --local`）
 - スキーマを変更したら **同一コミットで** このドキュメントとマイグレーションを更新する（`.claude/rules/common/doc-sync.md`）
