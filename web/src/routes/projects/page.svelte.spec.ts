@@ -25,7 +25,7 @@ it.each([true, false])(
 				];
 		await render(Projects, {
 			props: {
-				data: { session: null, user: { id: 1, name: '山田' }, projects },
+				data: { session: null, user: { id: 1, name: '山田' }, projects, sharedProjects: [] },
 				form: null
 			}
 		});

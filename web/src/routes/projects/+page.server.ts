@@ -1,4 +1,5 @@
 import { project, user } from '#lib/server/db/schema.js';
+import { listProjectsSharedWith } from '#lib/server/services/project-access.js';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
@@ -23,7 +24,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		.where(and(eq(project.userId, currentUser.id), isNull(project.deletedAt)))
 		.orderBy(asc(project.createdAt));
 
-	return { user: currentUser, projects };
+	const sharedProjects = await listProjectsSharedWith(locals.db, currentUser.id);
+
+	return { user: currentUser, projects, sharedProjects };
 };
 
 export const actions: Actions = {

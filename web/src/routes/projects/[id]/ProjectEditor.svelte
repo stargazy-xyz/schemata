@@ -10,6 +10,7 @@
 		FilePlus2,
 		FolderOpen,
 		HardDriveUpload,
+		Share2,
 		X
 	} from '@lucide/svelte';
 	import DbmlCodeEditor from '#lib/components/DbmlCodeEditor.svelte';
@@ -33,9 +34,24 @@
 	} from '#lib/file-system.js';
 	import { SAVE_FAILED_MESSAGE, interpretSaveResult, type SaveOutcome } from '#lib/project-save.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import ProjectSharePanel from './ProjectSharePanel.svelte';
 	import type { PageData } from './$types';
 
-	let { project }: { project: PageData['project'] } = $props();
+	let {
+		project,
+		access = 'owner',
+		shares = [],
+		shareError = null
+	}: {
+		project: PageData['project'];
+		access?: PageData['access'];
+		shares?: PageData['shares'];
+		shareError?: string | null;
+	} = $props();
+
+	const readOnly = $derived(access === 'view');
+	const canShare = $derived(access === 'owner');
+	let shareOpen = $state(false);
 
 	const theme = getContext<{ readonly isDark: boolean }>('darkMode');
 
@@ -47,7 +63,7 @@
 	let isEdited = $derived(content !== savedContent);
 	let isSaving = $state(false);
 	let saveError = $state<string | null>(null);
-	let hasStarted = $state(!!initialContent);
+	let hasStarted = $state(!!initialContent || untrack(() => access === 'view'));
 	let activePanel = $state<'editor' | 'diagram'>('editor');
 	let visibleArea = $state<{ height: number; top: number }>();
 	let tabletSplit = $state(false);
@@ -154,7 +170,7 @@
 		}
 		if (!hasStarted || !isSaveShortcut(event)) return;
 		event.preventDefault();
-		if (isEdited && !isSaving) save();
+		if (!readOnly && isEdited && !isSaving) save();
 	}
 
 	async function handleFileSelect(event: Event) {
@@ -402,6 +418,11 @@
 				/>
 				<span class="truncate font-medium" aria-current="page">{project.name}</span>
 			</nav>
+			{#if readOnly}
+				<span class="shrink-0 rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+					閲覧のみ
+				</span>
+			{/if}
 			<EditorStatus
 				state={isSaving ? 'saving' : isEdited ? 'unsaved' : 'saved'}
 				hasError={!validation.valid}
@@ -447,6 +468,17 @@
 								</span>
 							</Button>
 						{/if}
+						{#if canShare}
+							<Button
+								variant="ghost"
+								size="sm"
+								onclick={() => (shareOpen = true)}
+								aria-label="共有"
+							>
+								<Share2 />
+								<span class="hidden lg:inline">共有</span>
+							</Button>
+						{/if}
 						<Button variant="ghost" size="sm" onclick={download} aria-label="DBMLをダウンロード">
 							<Download />
 							<span class="hidden lg:inline">ダウンロード</span>
@@ -459,7 +491,7 @@
 					size="sm"
 					class="ml-1 max-lg:h-11 max-lg:min-w-14"
 					onclick={save}
-					disabled={!isEdited || isSaving}
+					disabled={readOnly || !isEdited || isSaving}
 					aria-keyshortcuts="Meta+S Control+S"
 				>
 					{isSaving ? '保存中…' : '保存'}
@@ -518,12 +550,21 @@
 					{validation}
 					value={content}
 					onchange={(v) => (content = v)}
+					{readOnly}
 					label="DBMLコード"
 				/>
 			{/snippet}
 			{#snippet end()}
-				<DbmlDiagram dbml={content} onchange={(v) => (content = v)} darkMode={theme.isDark} />
+				<DbmlDiagram
+					dbml={content}
+					onchange={readOnly ? undefined : (v) => (content = v)}
+					darkMode={theme.isDark}
+				/>
 			{/snippet}
 		</SplitPane>
 	</div>
+{/if}
+
+{#if shareOpen && canShare}
+	<ProjectSharePanel {shares} error={shareError} onclose={() => (shareOpen = false)} />
 {/if}

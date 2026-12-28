@@ -152,8 +152,21 @@ Drizzle のスナップショットはトリガを追跡しない。`drizzle-kit
 
 - `dbml_content` は DBML テキストそのもの。**DB 層・サーバ層では DBML の妥当性を検証しない**（不正な DBML も保存できる）
 - `updated_at` は保存アクションで明示的に更新する（DB トリガはない）
-- 所有はユーザー単位。組織単位の共有カラムはない
+- 所有はユーザー単位。共有は `project_share` で個人宛に持つ
 - `user_id` に通常インデックス `project_user_id_index` を持つ
+
+### `project_share`
+
+| カラム                | 型                      | 制約                                   |
+| --------------------- | ----------------------- | -------------------------------------- |
+| `id`                  | `integer AUTOINCREMENT` | PK                                     |
+| `project_id`          | `integer`               | NOT NULL, FK → `project.id`            |
+| `shared_with_user_id` | `integer`               | NOT NULL, FK → `user.id`               |
+| `permission`          | `text`                  | NOT NULL。`view` または `edit`         |
+| `created_at`          | `integer`               | NOT NULL, DEFAULT `unixepoch() * 1000` |
+
+- `(project_id, shared_with_user_id)` に UNIQUE インデックス `project_share_project_user_unique`、`shared_with_user_id` に通常インデックスを持つ
+- 所有者（`project.user_id`）の行は持たない
 
 ### `task`
 
@@ -170,6 +183,8 @@ SvelteKit テンプレート由来で、アプリコードから参照してい�
 | 参照元                 | 参照先            | ON DELETE / ON UPDATE |
 | ---------------------- | ----------------- | --------------------- |
 | `project.user_id`      | `user.id`         | NO ACTION / NO ACTION |
+| `project_share.project_id` | `project.id` | NO ACTION / NO ACTION |
+| `project_share.shared_with_user_id` | `user.id` | NO ACTION / NO ACTION |
 | `user.organization_id` | `organization.id` | NO ACTION / NO ACTION |
 | `user.auth_user_id`    | `auth_user.id`    | NO ACTION / NO ACTION |
 | `organization_invitation.organization_id` | `organization.id` | NO ACTION / NO ACTION |
@@ -197,6 +212,7 @@ SvelteKit テンプレート由来で、アプリコードから参照してい�
 - `0005_fast_clint_barton.sql`: `organization_invitation` テーブルと、承諾待ち招待の部分ユニークインデックス、宛先と状態のインデックスを作成
 - `0006_new_skrulls.sql`: `organization.slug` の UNIQUE を論理削除行を除く部分ユニークインデックスへ置き換え
 - `0007_robust_raza.sql`: `organization_invitation_attempt` テーブルと、組織別・招待者別の件数確認用インデックスを作成
+- `0008_project_share.sql`: `project_share` と2つのインデックスを作成
 - 生成: `pnpm run db:generate`（`drizzle-kit generate`）
 - ローカル適用: `pnpm run db:migrate`（`wrangler d1 migrations apply DB --local`）
 - スキーマを変更したら **同一コミットで** このドキュメントとマイグレーションを更新する（`.claude/rules/common/doc-sync.md`）

@@ -47,7 +47,7 @@ function createProject(overrides: Partial<ProjectRecord>): ProjectRecord {
 
 function createPageProps(project: ProjectRecord): ProjectPageProps {
 	return {
-		data: { session: null, project },
+		data: { session: null, project, access: 'owner', shares: [] },
 		params: { id: String(project.id) },
 		form: null
 	};

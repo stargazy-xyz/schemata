@@ -39,11 +39,13 @@
 		onchange?: (value: string) => void;
 		label?: string;
 		validation?: ValidationResult;
+		readOnly?: boolean;
 	}
 
-	let { value, onchange, label = 'DBML', validation }: Props = $props();
+	let { value, onchange, label = 'DBML', validation, readOnly = false }: Props = $props();
 	const text = editorMessages;
 	const errorHighlight = new Compartment();
+	const readOnlyMode = new Compartment();
 	let position = $derived(validation?.position);
 	let errorMessage = $derived(
 		validation?.error === "Expect a closing brace '}'" ? text.missingBrace : validation?.error
@@ -112,6 +114,7 @@
 				foldGutter(),
 				history(),
 				errorHighlight.of([]),
+				readOnlyMode.of(EditorState.readOnly.of(readOnly)),
 				search({ createPanel }),
 				highlightSelectionMatches(),
 				autocompletion(),
@@ -153,6 +156,9 @@
 				});
 			}
 		}
+	});
+	$effect(() => {
+		view?.dispatch({ effects: readOnlyMode.reconfigure(EditorState.readOnly.of(readOnly)) });
 	});
 	$effect(() => {
 		if (!view) return;
