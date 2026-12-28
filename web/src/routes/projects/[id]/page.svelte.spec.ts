@@ -263,6 +263,30 @@ describe('/projects/[id] page', () => {
 		await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
 	});
 
+	it('sends the version returned by the previous save', async () => {
+		const fetchSpy = vi
+			.spyOn(globalThis, 'fetch')
+			.mockImplementation(async () =>
+				actionResponse({ type: 'success', status: 200, data: { version: 42 } })
+			);
+		onTestFinished(() => fetchSpy.mockRestore());
+		const project = createProject({ id: 1, dbmlContent: 'Table saved {\n  id integer\n}\n' });
+		await renderProjectPage(project);
+		const editor = page.getByRole('textbox', { name: 'DBMLコード' });
+		const sentVersion = (call: number) =>
+			(fetchSpy.mock.calls[call]![1]!.body as FormData).get('version');
+
+		for (const text of ['// a', '// b']) {
+			await editor.click();
+			await userEvent.keyboard(`{Control>}{End}{/Control}${text}{Escape}`);
+			await page.getByRole('button', { name: /^保存/ }).click();
+			await expect.element(saveStatus()).toHaveAttribute('data-state', 'saved');
+		}
+
+		expect(sentVersion(0)).toBe(String(project.updatedAt.getTime()));
+		expect(sentVersion(1)).toBe('42');
+	});
+
 	describe('unsaved edit guard', () => {
 		async function renderEditedPage() {
 			await renderProjectPage(createProject({ id: 1, dbmlContent: '' }));

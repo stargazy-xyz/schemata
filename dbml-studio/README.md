@@ -36,6 +36,8 @@ pnpm run tauri:build:mac        # .app
 pnpm run tauri:build:windows    # nsis, msi
 ```
 
+自動更新用の成果物も作るため（`createUpdaterArtifacts`）、ビルドには署名鍵が必要。配布用は環境変数 `TAURI_SIGNING_PRIVATE_KEY`（パスワード付きの鍵は `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` も）を設定する。鍵のない手元の確認用ビルドは、`pnpm run tauri:build --no-sign` のように `--no-sign` を付けて署名を省く。
+
 ## 検証
 
 ```sh
