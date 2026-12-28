@@ -237,3 +237,29 @@ export const project = sqliteTable(
 	},
 	(table) => [index('project_user_id_index').on(table.userId)]
 );
+
+export const PROJECT_SHARE_PERMISSIONS = ['view', 'edit'] as const;
+export type ProjectSharePermission = (typeof PROJECT_SHARE_PERMISSIONS)[number];
+
+/** Shares a project with one user. The project owner is `project.user_id` and never has a row here. */
+export const projectShare = sqliteTable(
+	'project_share',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		projectId: integer('project_id')
+			.notNull()
+			.references(() => project.id),
+		sharedWithUserId: integer('shared_with_user_id')
+			.notNull()
+			.references(() => user.id),
+		/** One of `view`, `edit`. */
+		permission: text('permission').notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' })
+			.notNull()
+			.default(sql`(unixepoch() * 1000)`)
+	},
+	(table) => [
+		uniqueIndex('project_share_project_user_unique').on(table.projectId, table.sharedWithUserId),
+		index('project_share_user_id_index').on(table.sharedWithUserId)
+	]
+);

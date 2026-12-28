@@ -162,6 +162,36 @@
 				{/each}
 			</ul>
 		{/if}
+
+		{#if data.sharedProjects.length > 0}
+			<section aria-labelledby="shared-projects-title" class="space-y-3">
+				<h2 id="shared-projects-title" class="text-sm font-semibold">共有されたプロジェクト</h2>
+				<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+					{#each data.sharedProjects as shared (shared.id)}
+						<li>
+							<a
+								href="/projects/{shared.id}"
+								class="flex h-full items-start gap-3 rounded-xl border border-border bg-card p-4 shadow-xs transition hover:border-primary/40 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+							>
+								<span
+									class="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"
+								>
+									<FileCode2 class="size-4" aria-hidden="true" />
+								</span>
+								<span class="min-w-0 flex-1">
+									<span class="block truncate font-medium">{shared.name}</span>
+									<span class="mt-1 block text-xs text-muted-foreground">
+										{shared.ownerName}さんが共有（{shared.permission === 'edit'
+											? '編集可'
+											: '閲覧のみ'}）
+									</span>
+								</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 	</div>
 </main>
 

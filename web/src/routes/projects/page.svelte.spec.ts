@@ -25,7 +25,7 @@ it.each([true, false])(
 				];
 		await render(Projects, {
 			props: {
-				data: { session: null, user: { id: 1, name: '山田' }, projects },
+				data: { session: null, user: { id: 1, name: '山田' }, projects, sharedProjects: [] },
 				form: null
 			}
 		});
@@ -58,6 +58,7 @@ it('asks for confirmation with the project name before deleting and can be cance
 			data: {
 				session: null,
 				user: { id: 1, name: '山田' },
+				sharedProjects: [],
 				projects: [
 					{
 						id: 7,
@@ -101,6 +102,7 @@ it('sends the id of the project whose delete button was pressed', async () => {
 			data: {
 				session: null,
 				user: { id: 1, name: '山田' },
+				sharedProjects: [],
 				projects: [
 					{ ...base, id: 7, name: '注文管理' },
 					{ ...base, id: 8, name: '在庫管理' }

@@ -9,8 +9,10 @@ import {
 	organization,
 	organizationMember,
 	project,
+	projectShare,
 	user
 } from '#lib/server/db/schema.js';
+import { listProjectsSharedWith } from '#lib/server/services/project-access.js';
 import { actions, load } from './+page.server';
 
 type LoadEvent = Parameters<typeof load>[0];
@@ -451,6 +453,284 @@ describe('project editor load and save with local D1', () => {
 
 			expect(result).toMatchObject({ status: 400 });
 			expect(await storedContent(fixture.projectId)).toBe('Table original {}');
+		});
+	});
+
+	describe('sharing with a member', () => {
+		function shareEvent(
+			session: TestSession,
+			projectId: string,
+			email: string,
+			permission: string
+		) {
+			const formData = new FormData();
+			formData.set('email', email);
+			formData.set('permission', permission);
+			// share アクションはこのイベントスタブの request、params、locals だけを読む。
+			return {
+				request: new Request(`https://example.test/projects/${projectId}?/share`, {
+					method: 'POST',
+					body: formData
+				}),
+				params: { id: projectId },
+				locals: { session, db }
+			} as unknown as Parameters<typeof actions.share>[0];
+		}
+
+		function memberEmail(fixture: Awaited<ReturnType<typeof createFixture>>) {
+			return fixture.sameOrganizationMember.session.email;
+		}
+
+		it('lets a shared member with view permission read but not save', async () => {
+			const fixture = await createFixture('share-view');
+			const shared = await actions.share(
+				shareEvent(
+					fixture.projectOwner.session,
+					String(fixture.projectId),
+					memberEmail(fixture),
+					'view'
+				)
+			);
+			expect(shared).toEqual({ shared: true });
+
+			const loaded = await load(
+				loadEvent(fixture.sameOrganizationMember.session, String(fixture.projectId))
+			);
+			expect(loaded).toMatchObject({ access: 'view', shares: [] });
+
+			const saved = await actions.save(
+				saveEvent(fixture.sameOrganizationMember.session, String(fixture.projectId))
+			);
+			expect(saved).toMatchObject({ status: 403 });
+			expect(await storedContent(fixture.projectId)).toBe('Table original {}');
+		});
+
+		it('lets a shared member with edit permission save, and updates the permission on re-share', async () => {
+			const fixture = await createFixture('share-edit');
+			const owner = fixture.projectOwner.session;
+			await actions.share(
+				shareEvent(owner, String(fixture.projectId), memberEmail(fixture), 'view')
+			);
+			await actions.share(
+				shareEvent(owner, String(fixture.projectId), memberEmail(fixture).toUpperCase(), 'edit')
+			);
+
+			const saved = await actions.save(
+				saveEvent(
+					fixture.sameOrganizationMember.session,
+					String(fixture.projectId),
+					'Table shared { id integer }'
+				)
+			);
+			expect(saved).toMatchObject({ success: true });
+			expect(await storedContent(fixture.projectId)).toBe('Table shared { id integer }');
+
+			const rows = await db
+				.select()
+				.from(projectShare)
+				.where(eq(projectShare.projectId, fixture.projectId));
+			expect(rows).toHaveLength(1);
+		});
+
+		it('shows the share list only to the owner', async () => {
+			const fixture = await createFixture('share-list');
+			await actions.share(
+				shareEvent(
+					fixture.projectOwner.session,
+					String(fixture.projectId),
+					memberEmail(fixture),
+					'edit'
+				)
+			);
+
+			const asOwner = await load(
+				loadEvent(fixture.projectOwner.session, String(fixture.projectId))
+			);
+			expect(asOwner).toMatchObject({ access: 'owner' });
+			expect(asOwner).toHaveProperty('shares.0.userEmail', memberEmail(fixture));
+		});
+
+		it('does not let a shared member manage shares', async () => {
+			const fixture = await createFixture('share-manage');
+			await actions.share(
+				shareEvent(
+					fixture.projectOwner.session,
+					String(fixture.projectId),
+					memberEmail(fixture),
+					'edit'
+				)
+			);
+
+			const result = await actions.share(
+				shareEvent(
+					fixture.sameOrganizationMember.session,
+					String(fixture.projectId),
+					fixture.organizationOwner.session.email,
+					'edit'
+				)
+			);
+
+			expect(result).toMatchObject({ status: 403 });
+		});
+
+		it('rejects a user outside the owner organization and an unknown address alike', async () => {
+			const fixture = await createFixture('share-outside');
+			const other = await createFixture('share-outside-other');
+
+			const outside = await actions.share(
+				shareEvent(
+					fixture.projectOwner.session,
+					String(fixture.projectId),
+					other.projectOwner.session.email,
+					'view'
+				)
+			);
+			const unknown = await actions.share(
+				shareEvent(
+					fixture.projectOwner.session,
+					String(fixture.projectId),
+					'nobody@example.test',
+					'view'
+				)
+			);
+
+			expect(outside).toMatchObject({ status: 400 });
+			expect(unknown).toEqual(outside);
+		});
+
+		it('shares through any organization both users belong to', async () => {
+			const fixture = await createFixture('share-multi-org');
+			const other = await createFixture('share-multi-org-other');
+			const owner = fixture.projectOwner.session;
+			await db.insert(organizationMember).values({
+				organizationId: other.organizationId,
+				userId: fixture.projectOwner.id,
+				role: 'member'
+			});
+
+			const result = await actions.share(
+				shareEvent(owner, String(fixture.projectId), other.projectOwner.session.email, 'view')
+			);
+
+			expect(result).toEqual({ shared: true });
+			const loaded = await load(loadEvent(other.projectOwner.session, String(fixture.projectId)));
+			expect(loaded).toMatchObject({ access: 'view' });
+		});
+
+		it('rejects sharing with oneself and an invalid permission', async () => {
+			const fixture = await createFixture('share-invalid');
+			const owner = fixture.projectOwner.session;
+
+			expect(
+				await actions.share(shareEvent(owner, String(fixture.projectId), owner.email, 'view'))
+			).toMatchObject({ status: 400 });
+			expect(
+				await actions.share(
+					shareEvent(owner, String(fixture.projectId), memberEmail(fixture), 'admin')
+				)
+			).toMatchObject({ status: 400 });
+		});
+
+		it('ends access when the shared member leaves the organization or the share is removed', async () => {
+			const fixture = await createFixture('share-revoke');
+			const owner = fixture.projectOwner.session;
+			await actions.share(
+				shareEvent(owner, String(fixture.projectId), memberEmail(fixture), 'edit')
+			);
+			const [share] = await db
+				.select()
+				.from(projectShare)
+				.where(eq(projectShare.projectId, fixture.projectId));
+
+			await db
+				.update(organizationMember)
+				.set({ deletedAt: new Date() })
+				.where(eq(organizationMember.userId, fixture.sameOrganizationMember.id));
+			await expect(
+				load(loadEvent(fixture.sameOrganizationMember.session, String(fixture.projectId)))
+			).rejects.toMatchObject({ status: 303, location: '/projects' });
+
+			await db
+				.update(organizationMember)
+				.set({ deletedAt: null })
+				.where(eq(organizationMember.userId, fixture.sameOrganizationMember.id));
+			const formData = new FormData();
+			formData.set('shareId', String(share.id));
+			await actions.unshare({
+				request: new Request('https://example.test/x', { method: 'POST', body: formData }),
+				params: { id: String(fixture.projectId) },
+				locals: { session: owner, db }
+			} as unknown as Parameters<typeof actions.unshare>[0]);
+			await expect(
+				load(loadEvent(fixture.sameOrganizationMember.session, String(fixture.projectId)))
+			).rejects.toMatchObject({ status: 303, location: '/projects' });
+		});
+
+		it('rejects unshare from a non-owner and ignores a share id of another project', async () => {
+			const fixture = await createFixture('unshare-guard');
+			const other = await createFixture('unshare-guard-other');
+			const owner = fixture.projectOwner.session;
+			await actions.share(
+				shareEvent(owner, String(fixture.projectId), memberEmail(fixture), 'edit')
+			);
+			await actions.share(
+				shareEvent(other.projectOwner.session, String(other.projectId), memberEmail(other), 'edit')
+			);
+			const [share] = await db
+				.select()
+				.from(projectShare)
+				.where(eq(projectShare.projectId, fixture.projectId));
+			const [otherShare] = await db
+				.select()
+				.from(projectShare)
+				.where(eq(projectShare.projectId, other.projectId));
+
+			function unshareEvent(session: TestSession, projectId: number, shareId: number) {
+				const formData = new FormData();
+				formData.set('shareId', String(shareId));
+				return {
+					request: new Request('https://example.test/x', { method: 'POST', body: formData }),
+					params: { id: String(projectId) },
+					locals: { session, db }
+				} as unknown as Parameters<typeof actions.unshare>[0];
+			}
+
+			expect(
+				await actions.unshare(
+					unshareEvent(fixture.sameOrganizationMember.session, fixture.projectId, share.id)
+				)
+			).toMatchObject({ status: 403 });
+			await actions.unshare(unshareEvent(owner, fixture.projectId, otherShare.id));
+
+			const remaining = await db.select().from(projectShare);
+			expect(remaining.map((row) => row.id)).toEqual(
+				expect.arrayContaining([share.id, otherShare.id])
+			);
+		});
+
+		it('lists the project under the shared member only while the owner stays in the organization', async () => {
+			const fixture = await createFixture('share-list-shared');
+			await actions.share(
+				shareEvent(
+					fixture.projectOwner.session,
+					String(fixture.projectId),
+					memberEmail(fixture),
+					'view'
+				)
+			);
+
+			const visible = await listProjectsSharedWith(db, fixture.sameOrganizationMember.id);
+			expect(visible.map((row) => row.id)).toContain(fixture.projectId);
+
+			await db
+				.update(organizationMember)
+				.set({ deletedAt: new Date() })
+				.where(eq(organizationMember.userId, fixture.projectOwner.id));
+			const hidden = await listProjectsSharedWith(db, fixture.sameOrganizationMember.id);
+			expect(hidden.map((row) => row.id)).not.toContain(fixture.projectId);
+			await expect(
+				load(loadEvent(fixture.sameOrganizationMember.session, String(fixture.projectId)))
+			).rejects.toMatchObject({ status: 303 });
 		});
 	});
 });
