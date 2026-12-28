@@ -1,3 +1,4 @@
+import { validateDbml } from '#lib/dbml-validator.js';
 import { project, user } from '#lib/server/db/schema.js';
 import { and, eq, isNull } from 'drizzle-orm';
 import { fail, redirect } from '@sveltejs/kit';
@@ -72,6 +73,14 @@ export const actions: Actions = {
 			.where(and(eq(project.id, projectId), isNull(project.deletedAt)));
 		if (!proj || proj.userId !== currentUser.id) {
 			return fail(403, { error: 'このプロジェクトを編集する権限がありません' });
+		}
+
+		const validation = validateDbml(dbmlContent);
+		if (!validation.valid) {
+			const location = validation.position
+				? `（${validation.position.line}行目 ${validation.position.column}列目）`
+				: '';
+			return fail(400, { error: `DBMLが不正です${location}: ${validation.error}` });
 		}
 
 		const updatedProjects = await locals.db
