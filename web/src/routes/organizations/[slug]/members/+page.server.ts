@@ -16,6 +16,10 @@ import {
 	hasOtherActiveOwner,
 	updateOrganizationMemberRole
 } from '#lib/server/services/organization.js';
+import {
+	INVITATION_ATTEMPT_LIMIT_ERROR,
+	reserveInvitationAttempt
+} from '#lib/server/services/organization-invitation.js';
 
 const LAST_OWNER_ERROR = '組織には少なくとも1人のオーナーが必要です';
 const ROLE_CHANGED_ERROR =
@@ -106,6 +110,16 @@ export const actions: Actions = {
 
 		if (!email || typeof email !== 'string' || !validateEmail(email)) {
 			return fail(400, { error: '有効なメールアドレスを入力してください' });
+		}
+
+		// Before any check on the address, so a limited caller learns nothing about it.
+		const reserved = await reserveInvitationAttempt(locals.db, {
+			organizationId: org.id,
+			inviterAuthUserId: session.uid,
+			now: new Date()
+		});
+		if (!reserved) {
+			return fail(429, { error: INVITATION_ATTEMPT_LIMIT_ERROR });
 		}
 
 		const memberRole = typeof role === 'string' && validateMemberRole(role) ? role : 'member';

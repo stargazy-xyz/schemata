@@ -4,6 +4,7 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
+	import { refreshAll } from '$app/navigation';
 	import { authClient } from '#lib/auth-client.js';
 	import AuthShell from '#lib/components/AuthShell.svelte';
 
@@ -21,6 +22,21 @@
 	const oauthRegistrationReady = $derived(
 		data.providers.some((provider) => provider.id !== 'email' && provider.registrationReady)
 	);
+
+	async function handleSignOut() {
+		loading = true;
+		errorMessage = '';
+		try {
+			const result = await authClient.signOut();
+			if (result.error) throw new Error('sign_out_failed');
+			await refreshAll();
+			emailSent = false;
+		} catch {
+			errorMessage = 'ログアウトに失敗しました。もう一度お試しください。';
+		} finally {
+			loading = false;
+		}
+	}
 
 	async function handleGoogleLogin() {
 		loading = true;
@@ -89,7 +105,7 @@
 			{#if data.magicLinkOnlyEmail}
 				<Alert>
 					<AlertDescription>
-						登録済みのメンバーです。業務アカウントを安全に確認するため、登録メール宛てのログインリンクを使ってください。
+						業務アカウントを安全に確認するため、このメールアドレス宛てのログインリンクを使ってください。
 					</AlertDescription>
 				</Alert>
 			{/if}
@@ -193,6 +209,18 @@
 						<Button type="submit" class="w-full" disabled={loading}>メールリンクでログイン</Button>
 					</form>
 				{/if}
+			{/if}
+
+			{#if data.magicLinkOnlyEmail}
+				<Button
+					type="button"
+					variant="ghost"
+					class="w-full"
+					disabled={loading}
+					onclick={handleSignOut}
+				>
+					ログアウトして別の方法でログイン
+				</Button>
 			{/if}
 
 			{#if !data.magicLinkOnlyEmail && !googleProvider?.ready && !microsoftProvider?.ready && !emailProvider?.ready}

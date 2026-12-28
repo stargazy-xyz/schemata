@@ -163,6 +163,31 @@ export const organizationInvitation = sqliteTable(
 	]
 );
 
+/**
+ * One row per invitation attempt, used only to enforce the rolling rate limits. It holds no
+ * invitee data and no foreign keys, so deleting an organization does not reset a user's count.
+ */
+export const organizationInvitationAttempt = sqliteTable(
+	'organization_invitation_attempt',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		organizationId: integer('organization_id').notNull(),
+		/** Better Auth user ID of the inviter. */
+		inviterAuthUserId: text('inviter_auth_user_id').notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull()
+	},
+	(table) => [
+		index('organization_invitation_attempt_organization_index').on(
+			table.organizationId,
+			table.createdAt
+		),
+		index('organization_invitation_attempt_inviter_index').on(
+			table.inviterAuthUserId,
+			table.createdAt
+		)
+	]
+);
+
 export const project = sqliteTable(
 	'project',
 	{

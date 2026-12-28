@@ -1,7 +1,7 @@
 {
 	"version": "6",
 	"dialect": "sqlite",
-	"id": "5ab92d8d-bf31-48b1-8c61-f1fa1d32ee67",
+	"id": "3f2cf427-45d6-4610-b4b8-0f093f370da7",
 	"prevId": "16a410bc-80d9-4640-a540-d50c02712572",
 	"tables": {
 		"auth_account": {
@@ -595,6 +595,55 @@
 			"uniqueConstraints": {},
 			"checkConstraints": {}
 		},
+		"organization_invitation_attempt": {
+			"name": "organization_invitation_attempt",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "integer",
+					"primaryKey": true,
+					"notNull": true,
+					"autoincrement": true
+				},
+				"organization_id": {
+					"name": "organization_id",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false
+				},
+				"inviter_auth_user_id": {
+					"name": "inviter_auth_user_id",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false
+				}
+			},
+			"indexes": {
+				"organization_invitation_attempt_organization_index": {
+					"name": "organization_invitation_attempt_organization_index",
+					"columns": ["organization_id", "created_at"],
+					"isUnique": false
+				},
+				"organization_invitation_attempt_inviter_index": {
+					"name": "organization_invitation_attempt_inviter_index",
+					"columns": ["inviter_auth_user_id", "created_at"],
+					"isUnique": false
+				}
+			},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"checkConstraints": {}
+		},
 		"project": {
 			"name": "project",
 			"columns": {
@@ -669,6 +718,38 @@
 					"onUpdate": "no action"
 				}
 			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"checkConstraints": {}
+		},
+		"task": {
+			"name": "task",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "integer",
+					"primaryKey": true,
+					"notNull": true,
+					"autoincrement": true
+				},
+				"title": {
+					"name": "title",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false
+				},
+				"priority": {
+					"name": "priority",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false,
+					"default": 1
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
 			"compositePrimaryKeys": {},
 			"uniqueConstraints": {},
 			"checkConstraints": {}
