@@ -6,8 +6,15 @@
 		canRemoveMember,
 		type MemberRole
 	} from '#lib/members.js';
+	import { matchesSavedOrganizationName } from '#lib/organization-name.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.js';
+	import {
+		Card,
+		CardContent,
+		CardDescription,
+		CardHeader,
+		CardTitle
+	} from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -29,6 +36,7 @@
 	let newName = $state('');
 	let newEmail = $state('');
 	let newRole = $state<MemberRole>('member');
+	let deleteConfirmation = $state('');
 
 	const currentUserRole = $derived((data.currentUser?.role as MemberRole) ?? 'member');
 	const isManager = $derived(canManageMembers(currentUserRole));
@@ -38,6 +46,12 @@
 			targetIsRequester: member.id === data.currentUser?.id
 		});
 	}
+
+	const canDelete = $derived(
+		currentUserRole === 'owner' &&
+			data.org !== null &&
+			matchesSavedOrganizationName(deleteConfirmation, data.org.name)
+	);
 
 	function resetForm() {
 		newName = '';
@@ -279,6 +293,36 @@
 							{/each}
 						</TableBody>
 					</Table>
+				</Card>
+			{/if}
+
+			{#if currentUserRole === 'owner'}
+				<Card class="border-destructive/30" data-testid="delete-organization">
+					<CardHeader>
+						<CardTitle class="text-base text-destructive">組織の削除</CardTitle>
+						<CardDescription>
+							この操作は元に戻せません。組織に紐づくすべてのプロジェクトも削除されます。
+						</CardDescription>
+					</CardHeader>
+					<CardContent class="pt-0">
+						<form method="POST" action="?/delete" class="flex flex-col gap-3">
+							<div class="space-y-2">
+								<Label for="delete-confirmation">
+									確認のため組織名「{data.org.name}」を入力してください
+								</Label>
+								<Input
+									id="delete-confirmation"
+									value={deleteConfirmation}
+									oninput={(event) => (deleteConfirmation = event.currentTarget.value)}
+									autocomplete="off"
+									spellcheck={false}
+								/>
+							</div>
+							<Button type="submit" variant="destructive" class="self-start" disabled={!canDelete}>
+								組織を削除
+							</Button>
+						</form>
+					</CardContent>
 				</Card>
 			{/if}
 		{/if}

@@ -588,6 +588,60 @@ describe('organization member management routes with local D1', () => {
 		});
 	});
 
+	describe('delete', () => {
+		async function isOrganizationDeleted(orgId: number) {
+			const [row] = await db
+				.select({ deletedAt: organization.deletedAt })
+				.from(organization)
+				.where(eq(organization.id, orgId));
+			return row.deletedAt !== null;
+		}
+
+		it('lets the owner delete the organization', async () => {
+			const org = await createOrganization();
+
+			await expect(
+				actions.delete(actionEvent(org.owner.session, org.slug, {}))
+			).rejects.toMatchObject({ status: 303, location: '/organizations' });
+			expect(await isOrganizationDeleted(org.id)).toBe(true);
+		});
+
+		it.each(['admin', 'member'] as const)(
+			'rejects the %s deleting the organization',
+			async (role) => {
+				const org = await createOrganization();
+
+				const result = await actions.delete(actionEvent(org[role].session, org.slug, {}));
+
+				expect(result).toMatchObject({
+					status: 403,
+					data: { error: '組織を削除する権限がありません' }
+				});
+				expect(await isOrganizationDeleted(org.id)).toBe(false);
+			}
+		);
+
+		it('rejects the owner of another organization', async () => {
+			const org = await createOrganization();
+			const otherOrg = await createOrganization();
+
+			const result = await actions.delete(actionEvent(otherOrg.owner.session, org.slug, {}));
+
+			expect(result).toMatchObject({ status: 403, data: { error: '権限がありません' } });
+			expect(await isOrganizationDeleted(org.id)).toBe(false);
+		});
+
+		it('rejects an unauthenticated request and an organization that does not exist', async () => {
+			const org = await createOrganization();
+
+			expect(await actions.delete(actionEvent(null, org.slug, {}))).toMatchObject({ status: 401 });
+			expect(await actions.delete(actionEvent(org.owner.session, 'no-such-org', {}))).toMatchObject(
+				{ status: 404 }
+			);
+			expect(await isOrganizationDeleted(org.id)).toBe(false);
+		});
+	});
+
 	describe('removed executor', () => {
 		async function removeUser(userId: number) {
 			await db.update(user).set({ deletedAt: new Date() }).where(eq(user.id, userId));
@@ -621,6 +675,20 @@ describe('organization member management routes with local D1', () => {
 			).toMatchObject({ status: 403 });
 			expect(await countUsersByEmail(email)).toBe(0);
 			expect(await readUser(org.member.id)).toEqual({ role: 'member', deletedAt: null });
+		});
+
+		it('rejects a removed owner deleting the organization', async () => {
+			const org = await createOrganization();
+			await removeUser(org.owner.id);
+
+			expect(await actions.delete(actionEvent(org.owner.session, org.slug, {}))).toMatchObject({
+				status: 403
+			});
+			const [row] = await db
+				.select({ deletedAt: organization.deletedAt })
+				.from(organization)
+				.where(eq(organization.id, org.id));
+			expect(row.deletedAt).toBeNull();
 		});
 	});
 });
