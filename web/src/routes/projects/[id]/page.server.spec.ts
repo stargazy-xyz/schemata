@@ -244,24 +244,39 @@ describe('project editor load and save with local D1', () => {
 	describe('save', () => {
 		it('saves the content for the project owner', async () => {
 			const fixture = await createFixture('save-owner');
+			const validDbml = 'Table updated { id integer }';
 
 			const result = await actions.save(
-				saveEvent(fixture.projectOwner.session, String(fixture.projectId), 'Table updated {}')
+				saveEvent(fixture.projectOwner.session, String(fixture.projectId), validDbml)
 			);
 
 			expect(result).toEqual({ success: true, version: expect.any(Number) });
-			expect(await storedContent(fixture.projectId)).toBe('Table updated {}');
+			expect(await storedContent(fixture.projectId)).toBe(validDbml);
 		});
 
-		it('saves content that is not valid DBML because the server does not validate it', async () => {
+		it('rejects content that is not valid DBML and keeps the stored content', async () => {
 			const fixture = await createFixture('save-invalid-dbml');
 
 			const result = await actions.save(
 				saveEvent(fixture.projectOwner.session, String(fixture.projectId), 'Table {')
 			);
 
-			expect(result).toEqual({ success: true, version: expect.any(Number) });
-			expect(await storedContent(fixture.projectId)).toBe('Table {');
+			expect(result).toMatchObject({
+				status: 400,
+				data: { error: expect.stringContaining('DBMLが不正です') }
+			});
+			expect(await storedContent(fixture.projectId)).toBe('Table original {}');
+		});
+
+		it.each(['', '  \n\t'])('rejects empty content %j', async (content) => {
+			const fixture = await createFixture('save-empty-dbml');
+
+			const result = await actions.save(
+				saveEvent(fixture.projectOwner.session, String(fixture.projectId), content)
+			);
+
+			expect(result).toMatchObject({ status: 400 });
+			expect(await storedContent(fixture.projectId)).toBe('Table original {}');
 		});
 
 		it('rejects a member of the same organization who does not own the project', async () => {
@@ -369,38 +384,38 @@ describe('project editor load and save with local D1', () => {
 		it('rejects a save based on an older version and keeps the newer content', async () => {
 			const fixture = await createFixture('save-conflict');
 			const id = String(fixture.projectId);
-			await actions.save(saveEvent(fixture.projectOwner.session, id, 'Table newer {}'));
+			await actions.save(saveEvent(fixture.projectOwner.session, id, 'Table newer { id integer }'));
 
 			const result = await actions.save(
-				saveEvent(fixture.projectOwner.session, id, 'Table older {}')
+				saveEvent(fixture.projectOwner.session, id, 'Table older { id integer }')
 			);
 
 			expect(result).toMatchObject({ status: 409 });
-			expect(await storedContent(fixture.projectId)).toBe('Table newer {}');
+			expect(await storedContent(fixture.projectId)).toBe('Table newer { id integer }');
 		});
 
 		it('accepts the next save that is based on the returned version', async () => {
 			const fixture = await createFixture('save-next');
 			const id = String(fixture.projectId);
 			const first = (await actions.save(
-				saveEvent(fixture.projectOwner.session, id, 'Table first {}')
+				saveEvent(fixture.projectOwner.session, id, 'Table first { id integer }')
 			)) as { version: number };
 
 			const second = await actions.save(
-				saveEvent(fixture.projectOwner.session, id, 'Table second {}', first.version)
+				saveEvent(fixture.projectOwner.session, id, 'Table second { id integer }', first.version)
 			);
 
 			expect(second).toEqual({ success: true, version: expect.any(Number) });
-			expect(await storedContent(fixture.projectId)).toBe('Table second {}');
+			expect(await storedContent(fixture.projectId)).toBe('Table second { id integer }');
 		});
 
 		it('treats a retry of an already stored content as saved', async () => {
 			const fixture = await createFixture('save-retry');
 			const id = String(fixture.projectId);
-			await actions.save(saveEvent(fixture.projectOwner.session, id, 'Table same {}'));
+			await actions.save(saveEvent(fixture.projectOwner.session, id, 'Table same { id integer }'));
 
 			const result = await actions.save(
-				saveEvent(fixture.projectOwner.session, id, 'Table same {}')
+				saveEvent(fixture.projectOwner.session, id, 'Table same { id integer }')
 			);
 
 			expect(result).toEqual({ success: true, version: expect.any(Number) });
