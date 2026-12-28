@@ -843,27 +843,63 @@ describe('Better Auth business user linking with local D1', { timeout: 30_000 },
 		expect(savedBusinessUser?.authUserId).toBeNull();
 	});
 
-	it('lets an OAuth session request a magic link for its matching unlinked member email', async () => {
-		const fixture = await createFixture('oauth-member');
-		const locals = {
-			session: { uid: fixture.authId, email: fixture.email },
-			db
-		};
-		const login = await loginLoad({
-			locals,
-			url: new URL('https://example.test/login?returnTo=/signup')
-		} as Parameters<typeof loginLoad>[0]);
+	async function loadSignInPages(session: { uid: string; email: string; emailVerified: boolean }) {
+		const locals = { session, db };
+		const login = await Promise.resolve(
+			loginLoad({
+				locals,
+				url: new URL('https://example.test/login?returnTo=/signup')
+			} as Parameters<typeof loginLoad>[0])
+		).catch((thrown: unknown) => thrown);
 		const signup = await signupLoad({
 			locals,
 			url: new URL('https://example.test/signup')
 		} as Parameters<typeof signupLoad>[0]);
+		return { login, signup };
+	}
 
-		if (!login || !('providers' in login) || !signup || !('requiresMagicLink' in signup)) {
-			throw new Error('magic link recovery page data did not load');
-		}
-		expect(login.magicLinkOnlyEmail).toBe(fixture.email);
-		expect(signup.requiresMagicLink).toBe(true);
+	it('guides a verified session with an unlinked member email to the magic link', async () => {
+		const fixture = await createFixture('verified-member');
+
+		const { login, signup } = await loadSignInPages({
+			uid: fixture.authId,
+			email: fixture.email,
+			emailVerified: true
+		});
+
+		expect(login).toMatchObject({ magicLinkOnlyEmail: fixture.email });
+		expect(signup).toMatchObject({ requiresMagicLink: true });
 	});
+
+	it('lets a verified session with an unregistered email leave the login page', async () => {
+		const fixture = await createFixture('verified-unregistered');
+
+		const { login, signup } = await loadSignInPages({
+			uid: fixture.authId,
+			email: 'unregistered@example.test',
+			emailVerified: true
+		});
+
+		expect(login).toMatchObject({ status: 303, location: '/signup' });
+		expect(signup).toMatchObject({ requiresMagicLink: false });
+	});
+
+	it.each(['registered', 'unregistered'] as const)(
+		'answers an unverified session the same way for a %s email',
+		async (kind) => {
+			const fixture = await createFixture(`unverified-${kind}`);
+			const email = kind === 'registered' ? fixture.email : `nobody-${kind}@example.test`;
+
+			const { login, signup } = await loadSignInPages({
+				uid: fixture.authId,
+				email,
+				emailVerified: false
+			});
+
+			expect(login).toMatchObject({ magicLinkOnlyEmail: email });
+			expect(signup).toMatchObject({ requiresMagicLink: false, emailVerified: false });
+		}
+	);
 
 	it('returns only the member columns needed by the organization page', async () => {
 		const fixture = await createFixture('columns');

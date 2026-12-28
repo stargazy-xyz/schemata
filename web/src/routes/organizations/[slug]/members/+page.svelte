@@ -6,6 +6,7 @@
 		canRemoveMember,
 		type MemberRole
 	} from '#lib/members.js';
+	import { matchesSavedOrganizationName } from '#lib/organization-name.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import {
 		Card,
@@ -47,7 +48,9 @@
 	}
 
 	const canDelete = $derived(
-		currentUserRole === 'owner' && deleteConfirmation === (data.org?.name ?? '')
+		currentUserRole === 'owner' &&
+			data.org !== null &&
+			matchesSavedOrganizationName(deleteConfirmation, data.org.name)
 	);
 
 	function resetForm() {

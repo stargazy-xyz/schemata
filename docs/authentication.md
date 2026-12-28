@@ -14,7 +14,7 @@
 
 メールリンクは Cloudflare Email Service の `EMAIL.send()` から送信する。メールアドレスの所有を検証するため、magic link は一度限りで有効期限付きとする。Google と Microsoft の profile は、プロバイダーが返す `email_verified` にかかわらず未確認として扱う。OAuth の email 一致や `emailVerified` だけでは業務ユーザーを紐付けない。
 
-メール所有確認前は業務アカウントを作成できない。OAuth で登録を開始した user は、`/signup` からそのメール宛ての magic link を要求し、確認後に登録を続ける。未リンク業務メンバーと同じ email の OAuth session には登録メール宛ての magic link を案内する。
+メール所有確認前は業務アカウントを作成できない。OAuth で登録を開始した user は、`/signup` からそのメール宛ての magic link を要求し、確認後に登録を続ける。登録の有無は確認済みsessionの email についてだけ調べる。未確認sessionには、登録の有無にかかわらず同じ案内を出す。案内を表示するログイン画面からは、ログアウトして別の方法を選べる。
 
 メール確認時に Better Auth が未確認 user の OAuth account と session を削除する。確認済みsessionから `/login/email-callback` で Google または Microsoft のアカウントを明示的に連携できる。Google / Microsoft のemail一致による暗黙連携は無効で、providerを連携するには現在の確認済みsessionが必要である。
 
@@ -51,7 +51,8 @@ magic link の検証が成功すると、そのメールアドレスの Better A
 ログイン済みで `/login` を開いた場合でも、次のときは遷移せずログイン画面を表示する。
 
 - `error` パラメータがある（認証失敗の案内を表示する）
-- session の email が未リンクの業務ユーザーと一致する（登録メール宛ての magic link を案内する）
+- 業務ユーザーと未紐付けで、session の email が未確認（その email 宛ての magic link を案内する。登録の有無は調べない）
+- 業務ユーザーと未紐付けで、確認済みの session の email が未リンクの業務ユーザーと一致する（同じ文言で magic link を案内する）
 
 `/login` の `returnTo` は `/` で始まり `//` で始まらない相対パスだけを許可する。空、不正、プロトコル相対 URL、外部オリジンの場合、ログイン済みの遷移では `/projects`、ログイン画面からのログイン後の遷移先では `/signup` を使う。使用時は `pathname + search + hash` のみを使う。
 
@@ -69,7 +70,7 @@ magic link の検証が成功すると、そのメールアドレスの Better A
 ### `/signup/organization`（法人の組織情報入力）
 
 - 入力: 組織名 `name`、スラッグ `slug`
-- 検証: `name` 必須（trim 後非空）、`slug` 必須、`slug` は `/^[a-z0-9-]+$/`
+- 検証: `name` 必須（trim 後非空）で trim 後50文字以内、改行・制御文字・表示方向を変える文字なし（[組織名の制限](organizations-and-members.md#組織名の制限)）、`slug` 必須、`slug` は `/^[a-z0-9-]+$/`
 - `slug` が既存の有効な組織（論理削除済みを除く）と重複する場合は `409 このスラッグは既に使用されています`
 - この段階では組織を作成しない。trim 済みの `name` と `slug` を、Better Auth user ID とともに署名付き Cookie `pending_organization`（HttpOnly、Secure、SameSite=Lax、有効期限10分）に保存し、`/signup/account?userType=corporate` へ遷移する
 - 途中で登録をやめても組織は残らない
@@ -82,6 +83,7 @@ magic link の検証が成功すると、そのメールアドレスの Better A
 - emailVerified が true のBetter Auth sessionを必須とする
 - 個人ユーザーは組織に所属しない `member` として作成する
 - 法人ユーザーは `pending_organization` Cookie が必須。Cookie が無い・改ざん・期限切れ・別の Better Auth user ID 宛ての場合は `403 組織登録の手続きが無効です。最初からやり直してください`
+- Cookie の組織名が制限を満たさない場合は `400` で、[組織名の制限](organizations-and-members.md#組織名の制限)のメッセージに `。法人情報の入力からやり直してください` を付けて返す
 - 法人ユーザーは、Cookie の組織と、その組織の `owner` となる業務ユーザーを1つの D1 batch で作成する。どちらかが失敗すれば両方とも作成しない。成功したら Cookie を削除する
 - Cookie 発行後に同じ `slug` の組織が作られていた場合は `409 このスラッグは既に使用されています。法人情報の入力からやり直してください`
 - 登録済み判定は Better Auth user ID の一致で行う。論理削除された業務ユーザーと同じ Better Auth user ID でも、新しい業務ユーザーとして登録できる
