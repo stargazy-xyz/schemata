@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent } from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -32,7 +33,7 @@
 			await refreshAll();
 			emailSent = false;
 		} catch {
-			errorMessage = 'ログアウトに失敗しました。もう一度お試しください。';
+			errorMessage = m.common_sign_out_failed();
 		} finally {
 			loading = false;
 		}
@@ -47,9 +48,9 @@
 				callbackURL: returnTo,
 				errorCallbackURL: '/login?error=oauth'
 			});
-			if (result.error) throw new Error('Googleログインに失敗しました');
+			if (result.error) throw new Error('google_sign_in_failed');
 		} catch {
-			errorMessage = 'Googleログインに失敗しました';
+			errorMessage = m.login_google_failed();
 			loading = false;
 		}
 	}
@@ -63,9 +64,9 @@
 				callbackURL: returnTo,
 				errorCallbackURL: '/login?error=oauth'
 			});
-			if (result.error) throw new Error('Microsoftログインに失敗しました');
+			if (result.error) throw new Error('microsoft_sign_in_failed');
 		} catch {
-			errorMessage = 'Microsoftログインに失敗しました';
+			errorMessage = m.login_microsoft_failed();
 			loading = false;
 		}
 	}
@@ -84,17 +85,17 @@
 				callbackURL: callbackURL.toString(),
 				errorCallbackURL: '/login?error=magic-link'
 			});
-			if (result.error) throw new Error('メールの送信に失敗しました');
+			if (result.error) throw new Error('email_send_failed');
 			emailSent = true;
 		} catch {
-			errorMessage = 'メールの送信に失敗しました';
+			errorMessage = m.login_email_send_failed();
 		} finally {
 			loading = false;
 		}
 	}
 </script>
 
-<AuthShell title="アカウントにログイン" description="ログインまたは新規登録">
+<AuthShell title={m.login_title()} description={m.login_description()}>
 	<Card>
 		<CardContent class="space-y-4 p-6">
 			{#if data.errorMessage}
@@ -105,14 +106,14 @@
 			{#if data.magicLinkOnlyEmail}
 				<Alert>
 					<AlertDescription>
-						業務アカウントを安全に確認するため、このメールアドレス宛てのログインリンクを使ってください。
+						{m.login_work_account_notice()}
 					</AlertDescription>
 				</Alert>
 			{/if}
 			{#if !emailProvider?.ready && (googleProvider?.ready || microsoftProvider?.ready)}
 				<Alert variant="warning">
 					<AlertDescription>
-						新規登録にはメール確認が必要です。現在メール送信が利用できないため、登録は完了できません。
+						{m.login_signup_needs_email()}
 					</AlertDescription>
 				</Alert>
 			{/if}
@@ -150,7 +151,7 @@
 									d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
 								/>
 							</svg>
-							Googleでログイン
+							{m.login_google()}
 						</Button>
 					{/if}
 
@@ -167,7 +168,7 @@
 									d="M11.4 24H0V12.6h11.4V24zM24 24H12.6V12.6H24V24zM11.4 11.4H0V0h11.4v11.4zm12.6 0H12.6V0H24v11.4z"
 								/>
 							</svg>
-							Microsoftでログイン
+							{m.login_microsoft()}
 						</Button>
 					{/if}
 				</div>
@@ -180,7 +181,7 @@
 							<span class="w-full border-t border-border"></span>
 						</div>
 						<div class="relative flex justify-center text-xs">
-							<span class="bg-card px-2 text-muted-foreground">または</span>
+							<span class="bg-card px-2 text-muted-foreground">{m.login_or()}</span>
 						</div>
 					</div>
 				{/if}
@@ -188,14 +189,14 @@
 				{#if emailSent}
 					<Alert variant="success" class="text-center">
 						<AlertDescription>
-							確認メールを送信しました！<br />
-							メールに記載されたリンクをクリックしてログインしてください。
+							{m.login_email_sent()}<br />
+							{m.login_email_sent_hint()}
 						</AlertDescription>
 					</Alert>
 				{:else}
 					<form onsubmit={handleEmailLogin} class="space-y-4">
 						<div class="space-y-1.5">
-							<Label for="email">メールアドレス</Label>
+							<Label for="email">{m.common_email_label()}</Label>
 							<Input
 								id="email"
 								type="email"
@@ -206,7 +207,9 @@
 								required
 							/>
 						</div>
-						<Button type="submit" class="w-full" disabled={loading}>メールリンクでログイン</Button>
+						<Button type="submit" class="w-full" disabled={loading}>
+							{m.login_email_submit()}
+						</Button>
 					</form>
 				{/if}
 			{/if}
@@ -219,14 +222,14 @@
 					disabled={loading}
 					onclick={handleSignOut}
 				>
-					ログアウトして別の方法でログイン
+					{m.login_sign_out_and_retry()}
 				</Button>
 			{/if}
 
 			{#if !data.magicLinkOnlyEmail && !googleProvider?.ready && !microsoftProvider?.ready && !emailProvider?.ready}
 				<p class="text-center text-sm text-muted-foreground">
-					現在、ログイン方法が設定されていません。<br />
-					管理者に連絡してください。
+					{m.login_no_method()}<br />
+					{m.login_contact_admin()}
 				</p>
 			{/if}
 		</CardContent>
@@ -234,9 +237,9 @@
 
 	{#snippet footer()}
 		{#if oauthRegistrationReady || emailProvider?.ready}
-			アカウントをお持ちでない場合は、ログイン後に新規登録できます
+			{m.login_footer_signup_after()}
 		{:else}
-			新規登録にはメール確認が必要です。現在、メール送信は利用できません。
+			{m.login_footer_signup_unavailable()}
 		{/if}
 	{/snippet}
 </AuthShell>

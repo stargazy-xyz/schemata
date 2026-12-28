@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { redirect } from '@sveltejs/kit';
 import { getProviderAvailability } from '../../auth';
 import { getSafeReturnTo } from '#lib/return-to.js';
@@ -8,16 +9,14 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async (event) => {
 	const session = event.locals.session;
 	const errors: Record<string, string> = {
-		oauth: 'OAuthログインに失敗しました。もう一度お試しください。',
-		'magic-link': 'ログインリンクが期限切れ、または使用済みです。新しいリンクを送信してください。',
-		INVALID_TOKEN: 'ログインリンクが期限切れ、または使用済みです。新しいリンクを送信してください。',
-		invalid_token: 'ログインリンクが期限切れ、または使用済みです。新しいリンクを送信してください。',
-		link: 'ログイン方法を連携できませんでした。メールリンクでログイン後、再度お試しください。'
+		oauth: m.login_error_oauth(),
+		'magic-link': m.login_error_link_expired(),
+		INVALID_TOKEN: m.login_error_link_expired(),
+		invalid_token: m.login_error_link_expired(),
+		link: m.login_error_link_method()
 	};
 	const errorCode = event.url.searchParams.get('error');
-	const errorMessage = errorCode
-		? (errors[errorCode] ?? 'ログインに失敗しました。もう一度お試しください。')
-		: undefined;
+	const errorMessage = errorCode ? (errors[errorCode] ?? m.login_error_default()) : undefined;
 
 	let magicLinkOnlyEmail: string | undefined;
 	if (session?.uid && session.email) {

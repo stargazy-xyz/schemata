@@ -1,8 +1,8 @@
+import { m } from '#lib/paraglide/messages.js';
 import type { ActionResult } from '$app/forms';
 
-export const SAVE_FAILED_MESSAGE = '保存に失敗しました。時間をおいて再度お試しください。';
-export const SESSION_EXPIRED_MESSAGE =
-	'保存できませんでした。ログインの有効期限が切れた可能性があります。再度ログインしてから保存してください。';
+export const saveFailedMessage = () => m.projects_save_failed();
+export const sessionExpiredMessage = () => m.projects_save_session_expired();
 
 export type SaveOutcome = { saved: true; version?: number } | { saved: false; message: string };
 
@@ -21,13 +21,15 @@ export function interpretSaveResult(result: ActionResult): SaveOutcome {
 			return {
 				saved: false,
 				message:
-					typeof error === 'string' && error ? `保存に失敗しました: ${error}` : SAVE_FAILED_MESSAGE
+					typeof error === 'string' && error
+						? m.projects_save_failed_with_reason({ reason: error })
+						: saveFailedMessage()
 			};
 		}
 		case 'redirect':
-			return { saved: false, message: SESSION_EXPIRED_MESSAGE };
+			return { saved: false, message: sessionExpiredMessage() };
 		default:
 			// Covers 'error' and any response that is not a well-formed ActionResult.
-			return { saved: false, message: SAVE_FAILED_MESSAGE };
+			return { saved: false, message: saveFailedMessage() };
 	}
 }

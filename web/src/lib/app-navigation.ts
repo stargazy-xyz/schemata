@@ -1,12 +1,13 @@
+import { m } from '#lib/paraglide/messages.js';
 export type NavigationSection = 'projects' | 'organizations';
 
 export const NAVIGATION_ITEMS: ReadonlyArray<{
 	section: NavigationSection;
 	href: string;
-	label: string;
+	label: () => string;
 }> = [
-	{ section: 'projects', href: '/projects', label: 'プロジェクト' },
-	{ section: 'organizations', href: '/organizations', label: '組織' }
+	{ section: 'projects', href: '/projects', label: () => m.common_nav_projects() },
+	{ section: 'organizations', href: '/organizations', label: () => m.common_nav_organizations() }
 ];
 
 const PATHS_WITHOUT_APP_HEADER = ['/login', '/signup', '/demo', '/doc'];

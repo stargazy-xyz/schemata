@@ -169,7 +169,7 @@ note を持つカラムにホバーすると、テーブル右外（テーブル
 ## i18n
 
 - エディタ内の文言（検索パネル、ダイアグラム、ヘルプ、エラー表示）は `editor-messages.ts` が `ja` / `en` / `es` を持ち、`DbmlCodeEditor` / `DbmlDiagram` / `HelpTooltip` の `locale` prop（既定 `ja`）で切り替える
-- `dbml-studio/` は自前の `i18n.ts` のロケールを `locale` に渡す。`web/` は `locale` を渡さず日本語固定（Paraglide は導入済みだが UI 文言には未適用）
+- `dbml-studio/` は自前の `i18n.ts` のロケールを `locale` に渡す。`web/` は Paraglide の `getLocale()` を `locale` に渡す
 - `SplitPane` の `tabletSplit`（既定 `true`）が `false` のとき、左右分割は幅 1024px 以上になる。`EditorStatus` の `statusClass` / `errorClass` で狭幅時の表示を呼び出し側が指定する
 
 ## 検証（`dbml-validator.ts`）

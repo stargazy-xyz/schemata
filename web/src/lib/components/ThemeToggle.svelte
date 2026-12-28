@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { getContext } from 'svelte';
 	import { Moon, Sun } from '@lucide/svelte';
 
@@ -10,7 +11,7 @@
 	let { class: className = '' }: { class?: string } = $props();
 
 	const theme = getContext<ThemeContext>('darkMode');
-	let label = $derived(theme.isDark ? 'ライトテーマに切り替え' : 'ダークテーマに切り替え');
+	let label = $derived(theme.isDark ? m.common_theme_to_light() : m.common_theme_to_dark());
 </script>
 
 <button

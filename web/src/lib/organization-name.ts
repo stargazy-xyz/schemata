@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 /** Counted in UTF-16 code units, the same unit as the input's `maxlength` attribute. */
 export const ORGANIZATION_NAME_MAX_LENGTH = 50;
 
@@ -13,10 +14,10 @@ const IGNORED_IN_CONFIRMATION = /[\s\p{Cc}\p{Bidi_Control}]/gu;
 export function organizationNameError(name: string): string | null {
 	const savedName = name.trim();
 	if (savedName.length > ORGANIZATION_NAME_MAX_LENGTH) {
-		return `組織名は${ORGANIZATION_NAME_MAX_LENGTH}文字以内で入力してください`;
+		return m.organizations_name_too_long({ max: ORGANIZATION_NAME_MAX_LENGTH });
 	}
 	if (FORBIDDEN_CHARACTER.test(savedName)) {
-		return '組織名に改行、制御文字、表示方向を変える文字は使えません';
+		return m.organizations_name_forbidden_chars();
 	}
 	return null;
 }

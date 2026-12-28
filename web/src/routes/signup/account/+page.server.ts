@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { fail, redirect } from '@sveltejs/kit';
 import { user, normalizedUserEmail } from '#lib/server/db/schema.js';
 import { eq, and, isNull } from 'drizzle-orm';
@@ -45,14 +46,14 @@ export const actions: Actions = {
 			return fail(401, {
 				name: '',
 				email: '',
-				error: '認証が必要です。再度ログインしてください。'
+				error: m.signup_error_auth_required()
 			});
 		}
 		if (!session.emailVerified) {
 			return fail(403, {
 				name: '',
 				email: session.email,
-				error: '業務アカウントを作成するには、登録メール宛てのログインリンクで確認してください。'
+				error: m.signup_error_work_account_link()
 			});
 		}
 
@@ -67,7 +68,7 @@ export const actions: Actions = {
 			return fail(400, {
 				name: name ?? '',
 				email: email,
-				error: '名前を入力してください'
+				error: m.signup_error_name_required()
 			});
 		}
 
@@ -75,7 +76,7 @@ export const actions: Actions = {
 			return fail(400, {
 				name: name,
 				email: email,
-				error: '無効な利用形態です'
+				error: m.signup_error_invalid_type()
 			});
 		}
 
@@ -89,7 +90,7 @@ export const actions: Actions = {
 				return fail(403, {
 					name,
 					email,
-					error: '組織登録の手続きが無効です。最初からやり直してください'
+					error: m.signup_error_org_flow_invalid()
 				});
 			}
 			const nameError = organizationNameError(pendingOrganization.name);
@@ -97,7 +98,7 @@ export const actions: Actions = {
 				return fail(400, {
 					name,
 					email,
-					error: `${nameError}。法人情報の入力からやり直してください`
+					error: m.signup_error_restart_org({ reason: nameError })
 				});
 			}
 		}
@@ -122,7 +123,7 @@ export const actions: Actions = {
 				return fail(403, {
 					name,
 					email,
-					error: '登録済みのメールアドレスです。登録メール宛てのログインリンクで認証してください。'
+					error: m.signup_error_email_registered()
 				});
 			}
 
@@ -153,21 +154,21 @@ export const actions: Actions = {
 				return fail(403, {
 					name,
 					email,
-					error: '登録済みのメールアドレスです。登録メール宛てのログインリンクで認証してください。'
+					error: m.signup_error_email_registered()
 				});
 			}
 			if (isDuplicateOrganizationSlugError(error)) {
 				return fail(409, {
 					name,
 					email,
-					error: 'このスラッグは既に使用されています。法人情報の入力からやり直してください'
+					error: m.signup_error_slug_taken_restart()
 				});
 			}
 
 			return fail(500, {
 				name: name,
 				email: email,
-				error: 'アカウントの作成に失敗しました'
+				error: m.signup_error_account_failed()
 			});
 		}
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { slugFromName } from '#lib/slug.js';
@@ -34,9 +35,9 @@
 
 <main class="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6">
 	<PageHeader
-		title="組織を作成"
-		description="組織を作成して、メンバーとプロジェクトを共有します。"
-		breadcrumbs={[{ href: '/organizations', label: '組織一覧' }]}
+		title={m.organizations_new_title()}
+		description={m.organizations_new_description()}
+		breadcrumbs={[{ href: '/organizations', label: m.organizations_title() }]}
 	/>
 
 	<Card class="mt-8">
@@ -49,7 +50,9 @@
 
 			<form method="POST" use:enhance class="space-y-4">
 				<div class="space-y-1.5">
-					<Label for="name">組織名 <span class="text-destructive">*</span></Label>
+					<Label for="name">
+						{m.signup_org_name_label()} <span class="text-destructive">*</span>
+					</Label>
 					<Input
 						id="name"
 						name="name"
@@ -58,12 +61,14 @@
 						oninput={onNameInput}
 						required
 						maxlength={ORGANIZATION_NAME_MAX_LENGTH}
-						placeholder="例: Acme Corporation"
+						placeholder={m.signup_org_name_placeholder()}
 					/>
 				</div>
 
 				<div class="space-y-1.5">
-					<Label for="slug">スラッグ <span class="text-destructive">*</span></Label>
+					<Label for="slug">
+						{m.signup_org_slug_label()} <span class="text-destructive">*</span>
+					</Label>
 					<Input
 						id="slug"
 						name="slug"
@@ -71,18 +76,18 @@
 						value={slug}
 						oninput={onSlugInput}
 						required
-						placeholder="例: acme-corporation"
+						placeholder={m.signup_org_slug_placeholder()}
 						class="font-mono"
 						aria-describedby="slug-help"
 					/>
 					<p id="slug-help" class="text-xs text-muted-foreground">
-						半角英数字とハイフンのみ使用できます
+						{m.signup_org_slug_hint()}
 					</p>
 				</div>
 
 				<div class="flex justify-end gap-2 border-t border-border pt-4">
-					<Button href="/organizations" variant="outline">キャンセル</Button>
-					<Button type="submit">作成</Button>
+					<Button href="/organizations" variant="outline">{m.common_cancel()}</Button>
+					<Button type="submit">{m.projects_create()}</Button>
 				</div>
 			</form>
 		</CardContent>

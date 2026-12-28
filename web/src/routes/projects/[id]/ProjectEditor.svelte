@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { getContext, onMount, untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
 	import { beforeNavigate, goto } from '$app/navigation';
@@ -14,6 +15,7 @@
 		Trash2,
 		X
 	} from '@lucide/svelte';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ProjectDeleteDialog from '#lib/components/ProjectDeleteDialog.svelte';
 	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
 	import {
@@ -21,6 +23,7 @@
 		DbmlCodeEditor,
 		DbmlDiagram,
 		EditorStatus,
+		editorMessages,
 		HelpTooltip,
 		SPLIT_RATIO_STORAGE_KEY,
 		SplitPane,
@@ -36,7 +39,7 @@
 		writeToFileHandle
 	} from '#lib/file-system.js';
 	import { requestProjectDelete } from '#lib/project-delete.js';
-	import { SAVE_FAILED_MESSAGE, interpretSaveResult, type SaveOutcome } from '#lib/project-save.js';
+	import { saveFailedMessage, interpretSaveResult, type SaveOutcome } from '#lib/project-save.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import ProjectSharePanel from './ProjectSharePanel.svelte';
 	import type { PageData } from './$types';
@@ -78,9 +81,10 @@
 	let toolsElement = $state<HTMLDivElement>();
 	let toolsButton = $state<HTMLButtonElement>();
 	const toolsId = $props.id();
+	const locale = getLocale();
 	const panels = [
-		{ panel: 'editor', label: 'コード' },
-		{ panel: 'diagram', label: 'ER 図' }
+		{ panel: 'editor', label: () => m.editor_panel_code() },
+		{ panel: 'diagram', label: () => m.editor_panel_diagram() }
 	] as const;
 
 	function closeOutsideTools(event: Event) {
@@ -104,9 +108,7 @@
 	let overwriteError = $state<string | null>(null);
 	let openError = $state<string | null>(null);
 
-	let validation = $derived<ValidationResult>(validateDbml(content));
-
-	const DISCARD_CONFIRM_MESSAGE = '未保存の変更があります。破棄して移動しますか？';
+	let validation = $derived<ValidationResult>(validateDbml(content, m.projects_error_dbml_empty()));
 
 	let deleteTarget = $state<{ id: number; name: string } | null>(null);
 	let isDeleted = false;
@@ -124,7 +126,7 @@
 	// A "leave" navigation (tab close, reload, external URL) can only be held by the browser's native prompt.
 	beforeNavigate((navigation) => {
 		if (isDeleted || !isEdited) return;
-		if (navigation.type === 'leave' || !confirm(DISCARD_CONFIRM_MESSAGE)) navigation.cancel();
+		if (navigation.type === 'leave' || !confirm(m.editor_discard_confirm())) navigation.cancel();
 	});
 
 	function handleBeforeUnload(event: BeforeUnloadEvent) {
@@ -132,7 +134,7 @@
 	}
 
 	function describeFailure(prefix: string, error: unknown): string {
-		return `${prefix}: ${error instanceof Error ? error.message : '不明なエラー'}`;
+		return `${prefix}: ${error instanceof Error ? error.message : m.editor_unknown_error()}`;
 	}
 
 	onMount(() => {
@@ -183,7 +185,9 @@
 		if (
 			event.key === 'Escape' &&
 			toolsOpen &&
-			!toolsElement?.querySelector('[aria-expanded="true"][aria-label="ヘルプ"]')
+			!toolsElement?.querySelector(
+				`[aria-expanded="true"][aria-label="${editorMessages[locale].help}"]`
+			)
 		) {
 			closeTools();
 			return;
@@ -205,7 +209,7 @@
 			savedContent = project.dbmlContent;
 			hasStarted = true;
 		} catch (error) {
-			openError = describeFailure('ファイルを読み込めませんでした', error);
+			openError = describeFailure(m.editor_file_read_failed(), error);
 		} finally {
 			// Without this, choosing the same file again fires no change event and a retry is ignored.
 			input.value = '';
@@ -222,13 +226,13 @@
 			hasStarted = true;
 		} catch (e) {
 			if (e instanceof DOMException && e.name === 'AbortError') return;
-			openError = describeFailure('ファイルを開けませんでした', e);
+			openError = describeFailure(m.editor_file_open_failed(), e);
 		}
 	}
 
 	function startNew() {
 		openError = null;
-		content = `// ${project.name}\n// 新しいDBMLスキーマを作成してください\n\nTable example {\n  id integer [primary key]\n  name varchar\n  created_at timestamp\n}\n`;
+		content = `// ${project.name}\n// ${m.editor_template_comment()}\n\nTable example {\n  id integer [primary key]\n  name varchar\n  created_at timestamp\n}\n`;
 		savedContent = project.dbmlContent;
 		hasStarted = true;
 	}
@@ -262,7 +266,7 @@
 			try {
 				outcome = interpretSaveResult(deserialize(responseText));
 			} catch {
-				outcome = { saved: false, message: SAVE_FAILED_MESSAGE };
+				outcome = { saved: false, message: saveFailedMessage() };
 			}
 			if (outcome.saved) {
 				savedContent = savingContent;
@@ -271,7 +275,7 @@
 				saveError = outcome.message;
 			}
 		} catch {
-			saveError = '保存に失敗しました。ネットワーク接続を確認してください。';
+			saveError = m.editor_save_failed_network();
 		} finally {
 			isSaving = false;
 		}
@@ -285,7 +289,7 @@
 		try {
 			await writeToFileHandle(fileHandle, content);
 		} catch (e) {
-			overwriteError = describeFailure('ファイル上書きに失敗しました', e);
+			overwriteError = describeFailure(m.editor_file_overwrite_failed(), e);
 		} finally {
 			isOverwriting = false;
 		}
@@ -330,7 +334,7 @@
 				type="button"
 				onclick={dismissError}
 				class="rounded p-1 transition-colors hover:bg-destructive/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-				aria-label="エラーを閉じる"
+				aria-label={m.editor_dismiss_error()}
 			>
 				<X class="size-4" />
 			</button>
@@ -346,7 +350,7 @@
 				variant="ghost"
 				size="icon"
 				class="shrink-0 max-lg:size-11"
-				aria-label="プロジェクト一覧へ戻る"
+				aria-label={m.editor_back_to_projects()}
 			>
 				<ArrowLeft />
 			</Button>
@@ -357,10 +361,10 @@
 					size="sm"
 					class="ml-auto text-muted-foreground hover:text-destructive max-lg:min-h-11"
 					onclick={() => (deleteTarget = { id: project.id, name: project.name })}
-					aria-label="プロジェクトを削除"
+					aria-label={m.editor_delete_project()}
 				>
 					<Trash2 />
-					<span class="hidden sm:inline">削除</span>
+					<span class="hidden sm:inline">{m.editor_delete()}</span>
 				</Button>
 			{/if}
 			<ThemeToggle />
@@ -370,9 +374,9 @@
 
 		<main class="flex flex-1 items-center justify-center px-4 py-12">
 			<div class="w-full max-w-xl">
-				<h1 class="text-xl font-semibold tracking-tight">スキーマを用意しましょう</h1>
+				<h1 class="text-xl font-semibold tracking-tight">{m.editor_empty_title()}</h1>
 				<p class="mt-1.5 text-sm text-muted-foreground">
-					テンプレートから書き始めるか、手元の .dbml ファイルを読み込みます。
+					{m.editor_empty_description()}
 				</p>
 
 				<div class="mt-6 grid gap-3 sm:grid-cols-2">
@@ -386,9 +390,9 @@
 						>
 							<FilePlus2 class="size-4.5" />
 						</span>
-						<span class="font-medium">新規作成</span>
+						<span class="font-medium">{m.editor_new()}</span>
 						<span class="mt-1 text-sm text-muted-foreground">
-							テンプレートから新しいスキーマを作成
+							{m.editor_new_description()}
 						</span>
 					</button>
 
@@ -402,9 +406,9 @@
 						>
 							<FolderOpen class="size-4.5" />
 						</span>
-						<span class="font-medium">ファイルを開く</span>
+						<span class="font-medium">{m.editor_open_file()}</span>
 						<span class="mt-1 text-sm text-muted-foreground">
-							既存の DBML ファイルを読み込んで編集
+							{m.editor_open_file_description()}
 						</span>
 					</button>
 				</div>
@@ -432,19 +436,19 @@
 				variant="ghost"
 				size="icon"
 				class="shrink-0 max-lg:size-11"
-				aria-label="プロジェクト一覧へ戻る"
+				aria-label={m.editor_back_to_projects()}
 			>
 				<ArrowLeft />
 			</Button>
 			<nav
-				aria-label="パンくずリスト"
+				aria-label={m.editor_breadcrumb()}
 				class="flex min-w-0 items-center gap-1.5 text-sm max-md:flex-1"
 			>
 				<a
 					href="/projects"
 					class="hidden shrink-0 rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:inline"
 				>
-					プロジェクト
+					{m.editor_breadcrumb_projects()}
 				</a>
 				<ChevronRight
 					class="hidden size-3.5 shrink-0 text-muted-foreground md:block"
@@ -454,13 +458,18 @@
 			</nav>
 			{#if readOnly}
 				<span class="shrink-0 rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-					閲覧のみ
+					{m.editor_read_only()}
 				</span>
 			{/if}
 			<EditorStatus
 				state={isSaving ? 'saving' : isEdited ? 'unsaved' : 'saved'}
 				hasError={!validation.valid}
-				errorLabel="DBMLエラー"
+				errorLabel={m.editor_dbml_error()}
+				labels={{
+					saved: m.editor_status_saved(),
+					unsaved: m.editor_status_unsaved(),
+					saving: m.editor_status_saving()
+				}}
 				errorClass="max-md:sr-only"
 			/>
 
@@ -470,7 +479,7 @@
 						bind:this={toolsButton}
 						type="button"
 						class="flex size-11 items-center justify-center rounded-md hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent md:hidden"
-						aria-label="その他の操作"
+						aria-label={m.editor_more_actions()}
 						aria-expanded={toolsOpen}
 						aria-controls={toolsId}
 						onclick={() => (toolsOpen = !toolsOpen)}
@@ -490,16 +499,16 @@
 								onclick={overwriteLocalFile}
 								disabled={!validation.valid || isOverwriting}
 								title={validation.error
-									? `バリデーションエラー: ${validation.error}`
-									: 'ローカルファイルを上書き'}
+									? m.editor_overwrite_title_error({ reason: validation.error })
+									: m.editor_overwrite_local()}
 								aria-label={validation.error
-									? `ファイル上書き（バリデーションエラー: ${validation.error}）`
-									: 'ローカルファイルを上書き'}
+									? m.editor_overwrite_aria_error({ reason: validation.error })
+									: m.editor_overwrite_local()}
 								data-testid="overwrite-button"
 							>
 								<HardDriveUpload />
 								<span class="hidden lg:inline">
-									{isOverwriting ? '上書き中…' : 'ファイル上書き'}
+									{isOverwriting ? m.editor_overwriting() : m.editor_overwrite()}
 								</span>
 							</Button>
 						{/if}
@@ -508,15 +517,20 @@
 								variant="ghost"
 								size="sm"
 								onclick={() => (shareOpen = true)}
-								aria-label="共有"
+								aria-label={m.editor_share()}
 							>
 								<Share2 />
-								<span class="hidden lg:inline">共有</span>
+								<span class="hidden lg:inline">{m.editor_share()}</span>
 							</Button>
 						{/if}
-						<Button variant="ghost" size="sm" onclick={download} aria-label="DBMLをダウンロード">
+						<Button
+							variant="ghost"
+							size="sm"
+							onclick={download}
+							aria-label={m.editor_download_aria()}
+						>
 							<Download />
-							<span class="hidden lg:inline">ダウンロード</span>
+							<span class="hidden lg:inline">{m.editor_download()}</span>
 						</Button>
 						{#if canDelete}
 							<Button
@@ -527,13 +541,13 @@
 									closeTools();
 									deleteTarget = { id: project.id, name: project.name };
 								}}
-								aria-label="プロジェクトを削除"
+								aria-label={m.editor_delete_project()}
 							>
 								<Trash2 />
-								<span class="hidden lg:inline">削除</span>
+								<span class="hidden lg:inline">{m.editor_delete()}</span>
 							</Button>
 						{/if}
-						<HelpTooltip />
+						<HelpTooltip {locale} />
 						<ThemeToggle />
 					</div>
 				</div>
@@ -544,7 +558,7 @@
 					disabled={readOnly || !isEdited || isSaving}
 					aria-keyshortcuts="Meta+S Control+S"
 				>
-					{isSaving ? '保存中…' : '保存'}
+					{isSaving ? m.editor_saving() : m.editor_save()}
 					<kbd
 						class="hidden rounded border border-primary-foreground/25 px-1 font-sans text-[10px] leading-4 opacity-80 md:inline"
 					>
@@ -562,7 +576,7 @@
 			<div
 				class="mx-auto grid max-w-md grid-cols-2 gap-1 rounded-lg bg-muted p-1 md:grid-cols-3"
 				role="group"
-				aria-label="表示切替"
+				aria-label={m.editor_panel_switch()}
 			>
 				{#each panels as option (option.panel)}
 					<button
@@ -574,7 +588,7 @@
 						}}
 						class="h-11 rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-background aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-xs"
 					>
-						{option.label}
+						{option.label()}
 					</button>
 				{/each}
 				<button
@@ -583,7 +597,7 @@
 					onclick={() => (tabletSplit = true)}
 					class="hidden h-11 rounded-md px-3 text-sm text-muted-foreground transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-pressed:bg-background aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-xs md:block"
 				>
-					分割
+					{m.editor_panel_split()}
 				</button>
 			</div>
 		</div>
@@ -592,7 +606,7 @@
 			{tabletSplit}
 			ratio={splitRatio}
 			onratiochange={changeSplitRatio}
-			separatorLabel="エディタとダイアグラムの幅を調整"
+			separatorLabel={m.editor_split_label()}
 			mobilePane={activePanel === 'editor' ? 'start' : 'end'}
 		>
 			{#snippet start()}
@@ -601,7 +615,8 @@
 					value={content}
 					onchange={readOnly ? undefined : (v) => (content = v)}
 					{readOnly}
-					label="DBMLコード"
+					label={m.editor_code_label()}
+					{locale}
 				/>
 			{/snippet}
 			{#snippet end()}
@@ -609,6 +624,7 @@
 					dbml={content}
 					onchange={readOnly ? undefined : (v) => (content = v)}
 					darkMode={theme.isDark}
+					{locale}
 				/>
 			{/snippet}
 		</SplitPane>

@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 /**
  * File System Access API utilities for reading and writing local files.
  * Use `isFileSystemAccessSupported()` to detect browser support before calling
@@ -16,7 +17,7 @@ export function isFileSystemAccessSupported(): boolean {
 
 export async function openDbmlFile(): Promise<FileOpenResult> {
 	if (!isFileSystemAccessSupported()) {
-		throw new Error('このブラウザではFile System Access APIがサポートされていません');
+		throw new Error(m.common_file_system_unsupported());
 	}
 
 	const [handle] = await window.showOpenFilePicker({

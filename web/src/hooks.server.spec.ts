@@ -9,7 +9,8 @@ const mocks = vi.hoisted(() => ({
 	createAuth: vi.fn(),
 	getSession: vi.fn(),
 	svelteKitHandler: vi.fn(),
-	createDb: vi.fn()
+	createDb: vi.fn(),
+	insideParaglide: false
 }));
 
 vi.mock('#lib/server/runtime-environment.js', () => ({
@@ -48,7 +49,12 @@ vi.mock('#lib/paraglide/server.js', () => ({
 	paraglideMiddleware: (
 		request: Request,
 		next: (context: { request: Request; locale: string }) => Promise<Response>
-	) => next({ request, locale: 'ja' })
+	) => {
+		mocks.insideParaglide = true;
+		return next({ request, locale: 'ja' }).finally(() => {
+			mocks.insideParaglide = false;
+		});
+	}
 }));
 
 const { handle } = await import('./hooks.server');
@@ -189,6 +195,21 @@ describe('server hooks session boundary', () => {
 		expect(mocks.getSession).not.toHaveBeenCalled();
 		expect(mocks.svelteKitHandler).not.toHaveBeenCalled();
 		expect(resolve).toHaveBeenCalledOnce();
+	});
+
+	it('handles Better Auth requests inside the Paraglide locale context', async () => {
+		let insideParaglide = false;
+		mocks.svelteKitHandler.mockImplementation(
+			({ event, resolve }: { event: RequestEvent; resolve: (event: RequestEvent) => unknown }) => {
+				insideParaglide = mocks.insideParaglide;
+				return resolve(event);
+			}
+		);
+		mocks.getSession.mockResolvedValue(sessionResult(null));
+
+		await runHandle(createEvent());
+
+		expect(insideParaglide).toBe(true);
 	});
 
 	it('skips session resolution while building', async () => {

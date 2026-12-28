@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { SAVE_FAILED_MESSAGE, SESSION_EXPIRED_MESSAGE, interpretSaveResult } from './project-save';
+import { saveFailedMessage, sessionExpiredMessage, interpretSaveResult } from './project-save';
 
 describe('interpretSaveResult', () => {
 	it('treats a success result as saved', () => {
@@ -28,7 +28,7 @@ describe('interpretSaveResult', () => {
 			interpretSaveResult({ type: 'failure', status: 400, location: '/projects/project-1' })
 		).toEqual({
 			saved: false,
-			message: SAVE_FAILED_MESSAGE
+			message: saveFailedMessage()
 		});
 		expect(
 			interpretSaveResult({
@@ -39,14 +39,14 @@ describe('interpretSaveResult', () => {
 			})
 		).toEqual({
 			saved: false,
-			message: SAVE_FAILED_MESSAGE
+			message: saveFailedMessage()
 		});
 	});
 
 	it('asks the user to sign in again for a redirect result', () => {
 		expect(interpretSaveResult({ type: 'redirect', status: 303, location: '/login' })).toEqual({
 			saved: false,
-			message: SESSION_EXPIRED_MESSAGE
+			message: sessionExpiredMessage()
 		});
 	});
 
@@ -54,7 +54,7 @@ describe('interpretSaveResult', () => {
 		expect(interpretSaveResult({ type: 'error', error: { message: 'boom', status: 500 } })).toEqual(
 			{
 				saved: false,
-				message: SAVE_FAILED_MESSAGE
+				message: saveFailedMessage()
 			}
 		);
 	});
@@ -63,7 +63,7 @@ describe('interpretSaveResult', () => {
 		const unexpected = JSON.parse('{}') as Parameters<typeof interpretSaveResult>[0];
 		expect(interpretSaveResult(unexpected)).toEqual({
 			saved: false,
-			message: SAVE_FAILED_MESSAGE
+			message: saveFailedMessage()
 		});
 	});
 });

@@ -1,3 +1,5 @@
+import { getLocale } from '#lib/paraglide/runtime.js';
+import { m } from '#lib/paraglide/messages.js';
 export type MemberRole = 'owner' | 'admin' | 'member';
 
 const VALID_ROLES: MemberRole[] = ['owner', 'admin', 'member'];
@@ -77,15 +79,15 @@ export function canInviteWithRole(
 	return false;
 }
 
-const MEMBER_ROLE_LABELS: Record<MemberRole, string> = {
-	owner: 'オーナー',
-	admin: '管理者',
-	member: 'メンバー'
+const MEMBER_ROLE_LABELS: Record<MemberRole, () => string> = {
+	owner: () => m.members_role_owner(),
+	admin: () => m.members_role_admin(),
+	member: () => m.members_role_member()
 };
 
-/** Japanese display label for a role; unknown values are shown as stored. */
+/** Localized display label for a role; unknown values are shown as stored. */
 export function memberRoleLabel(role: string): string {
-	return validateMemberRole(role) ? MEMBER_ROLE_LABELS[role] : role;
+	return validateMemberRole(role) ? MEMBER_ROLE_LABELS[role]() : role;
 }
 
 /**
@@ -93,7 +95,7 @@ export function memberRoleLabel(role: string): string {
  * the hydrated text identical regardless of where each runs.
  */
 export function formatJapanDate(date: Date): string {
-	return date.toLocaleDateString('ja-JP', { timeZone: 'Asia/Tokyo' });
+	return date.toLocaleDateString(getLocale(), { timeZone: 'Asia/Tokyo' });
 }
 
 export function validateEmail(email: string): boolean {

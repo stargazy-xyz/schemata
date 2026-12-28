@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { enhance } from '$app/forms';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent } from '#lib/components/ui/card/index.js';
@@ -15,9 +16,9 @@
 	let isCorporate = $derived(data.userType === 'corporate');
 </script>
 
-<AuthShell title="アカウント情報の入力" description="アカウント情報を入力してください">
+<AuthShell title={m.signup_account_title()} description={m.signup_account_description()}>
 	{#if isCorporate}
-		<ol aria-label="登録ステップ" class="mb-6 flex items-center justify-center gap-2 text-xs">
+		<ol aria-label={m.signup_steps()} class="mb-6 flex items-center justify-center gap-2 text-xs">
 			<li class="flex items-center gap-2">
 				<span
 					class="inline-flex size-6 items-center justify-center rounded-full bg-success text-xs font-medium text-background"
@@ -25,8 +26,8 @@
 					<Check class="size-3.5" aria-hidden="true" />
 				</span>
 				<span class="text-muted-foreground">
-					法人情報
-					<span class="sr-only">（完了）</span>
+					{m.signup_step_organization()}
+					<span class="sr-only">{m.signup_step_done()}</span>
 				</span>
 				<span aria-hidden="true" class="h-px w-8 bg-border"></span>
 			</li>
@@ -37,8 +38,8 @@
 					2
 				</span>
 				<span class="font-medium text-foreground">
-					アカウント情報
-					<span class="sr-only">（現在のステップ）</span>
+					{m.signup_step_account()}
+					<span class="sr-only">{m.signup_step_current()}</span>
 				</span>
 			</li>
 		</ol>
@@ -49,14 +50,14 @@
 			href="/signup/organization"
 			class="mb-4 inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 		>
-			<ArrowLeft class="size-3.5" aria-hidden="true" />法人情報の入力に戻る
+			<ArrowLeft class="size-3.5" aria-hidden="true" />{m.signup_back_organization()}
 		</a>
 	{:else}
 		<a
 			href="/signup"
 			class="mb-4 inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 		>
-			<ArrowLeft class="size-3.5" aria-hidden="true" />利用形態の選択に戻る
+			<ArrowLeft class="size-3.5" aria-hidden="true" />{m.signup_back_type()}
 		</a>
 	{/if}
 
@@ -72,7 +73,7 @@
 				<input type="hidden" name="userType" value={data.userType} />
 
 				<div class="space-y-1.5">
-					<Label for="email">メールアドレス</Label>
+					<Label for="email">{m.common_email_label()}</Label>
 					<Input
 						id="email"
 						type="email"
@@ -82,12 +83,12 @@
 						aria-describedby="email-help"
 					/>
 					<p id="email-help" class="text-xs text-muted-foreground">
-						認証されたメールアドレスが使用されます
+						{m.signup_email_verified_note()}
 					</p>
 				</div>
 
 				<div class="space-y-1.5">
-					<Label for="name">名前 <span class="text-destructive">*</span></Label>
+					<Label for="name">{m.signup_name_label()} <span class="text-destructive">*</span></Label>
 					<Input
 						id="name"
 						name="name"
@@ -95,11 +96,11 @@
 						value={nameInput}
 						oninput={(e) => (nameInput = (e.target as HTMLInputElement).value)}
 						required
-						placeholder="例: 田中太郎"
+						placeholder={m.signup_name_placeholder()}
 					/>
 				</div>
 
-				<Button type="submit" class="mt-2 w-full">アカウントを作成</Button>
+				<Button type="submit" class="mt-2 w-full">{m.signup_create_account()}</Button>
 			</form>
 		</CardContent>
 	</Card>

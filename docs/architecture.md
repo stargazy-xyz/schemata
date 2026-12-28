@@ -12,7 +12,7 @@
 | 認証 | Better Auth（D1 セッション、Google / Microsoft OAuth、magic link） |
 | UI | Tailwind CSS 4 + shadcn（`components.json`）、`bits-ui`、`tailwind-variants` |
 | エディタ / DBML | 共有パッケージ `@schemata/dbml-editor`（CodeMirror 6、`@dbml/core`） |
-| i18n | Paraglide（`@inlang/paraglide-js`、`en` / `es` / `ja`） |
+| i18n | Paraglide（`@inlang/paraglide-js`、`ja` / `en` / `es`。既定は `ja`） |
 | テスト | Vitest（client/server の2プロジェクト）、Playwright |
 
 ### dbml-studio/
@@ -49,12 +49,20 @@
 ## リクエストの流れ（web/）
 
 1. `src/hooks.ts` の `reroute` が Paraglide の `deLocalizeUrl` でロケール接頭辞を除去
-2. `src/hooks.server.ts` の `handleDatabase` がリクエストの D1 binding から Drizzle client を作成し、`event.locals.db` を設定
-3. 続く `handleAuth` が Better Auth でセッション Cookie を検証して `event.locals.session` を設定し、Better Auth API のリクエストを処理する（不正・不在なら `null`）
-4. `handleParaglide` がロケールを解決し、`%paraglide.lang%` / `%paraglide.dir%` を HTML へ差し込む
+2. `src/hooks.server.ts` の `handleParaglide` がロケールを解決し、`%paraglide.lang%` / `%paraglide.dir%` を HTML へ差し込む。以降のサーバー処理（認証メール、フォームのエラー文を含む）は、このロケールで `m.*()` を評価する
+3. `handleDatabase` がリクエストの D1 binding から Drizzle client を作成し、`event.locals.db` を設定
+4. `handleAuth` が Better Auth でセッション Cookie を検証して `event.locals.session` を設定し、Better Auth API のリクエストを処理する（不正・不在なら `null`）
 5. 各 `+page.server.ts` が `locals.session` を起点に認証・認可を判定し、`locals.db` でデータを取得・更新
 
 `App.Locals.session` は Better Auth user ID、email、name、emailVerified を含む（`src/app.d.ts`）。業務認可には Better Auth user ID のみを使う。
+
+## 多言語化（web/）
+
+- メッセージは `web/messages/{ja,en,es}.json` に `<領域>_<内容>` のキーで定義し、`#lib/paraglide/messages.js` の `m` から呼ぶ。3言語のキーとプレースホルダーは `src/lib/i18n-messages.spec.ts` が一致を検査する
+- ロケールは Cookie、ブラウザの言語、既定の `ja` の順で決まる。URL にロケールの接頭辞は付かない。画面上部の `LocaleSwitcher` が Cookie を更新して再読み込みする
+- 文言は、リクエストごとに評価される位置で `m.*()` を呼ぶ。モジュール直下の定数には置かない（`load` / action の中、コンポーネントの script、関数の中で評価する）
+- 共有エディタ（`@schemata/dbml-editor`）には `locale` に `getLocale()` を渡す
+- `/doc/*` と `/demo/*` は日本語のみ
 
 ## 環境変数の参照方法
 

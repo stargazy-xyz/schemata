@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { betterAuth } from 'better-auth/minimal';
 import {
 	APIError,
@@ -371,9 +372,9 @@ export function createAuth(event: RequestEvent) {
 					await emailBinding.send({
 						from: emailFrom,
 						to: email,
-						subject: 'DBML Editor ログインリンク',
-						text: `ログインするには次のリンクを開いてください:\n${url}`,
-						html: `<p>ログインするには、次のリンクを開いてください。</p><p><a href="${safeUrl}">ログイン</a></p>`
+						subject: m.magic_link_email_subject(),
+						text: m.magic_link_email_text({ url }),
+						html: `<p>${m.magic_link_email_html_intro()}</p><p><a href="${safeUrl}">${m.magic_link_email_html_link()}</a></p>`
 					});
 				}
 			}),

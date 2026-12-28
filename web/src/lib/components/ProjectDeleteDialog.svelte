@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { DeleteOutcome } from '#lib/project-delete.js';
 
@@ -58,18 +59,18 @@
 	class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg backdrop:bg-black/50"
 >
 	<div class="space-y-4">
-		<h2 id="delete-project-title" class="text-base font-semibold">プロジェクトを削除</h2>
+		<h2 id="delete-project-title" class="text-base font-semibold">{m.projects_delete_title()}</h2>
 		<p class="text-sm text-muted-foreground">
-			「<span class="font-medium break-all text-foreground">
+			{m.projects_delete_body_before()}<span class="font-medium break-all text-foreground">
 				{shown?.name}
-			</span>」を削除します。削除すると一覧から消え、開けなくなります。
+			</span>{m.projects_delete_body_after()}
 		</p>
 		{#if error}
 			<p role="alert" class="text-sm text-destructive">{error}</p>
 		{/if}
 		<div class="flex justify-end gap-2">
 			<Button type="button" variant="outline" class="max-md:min-h-11" onclick={close}>
-				キャンセル
+				{m.common_cancel()}
 			</Button>
 			<Button
 				type="button"
@@ -78,7 +79,7 @@
 				disabled={deleting}
 				onclick={confirm}
 			>
-				{deleting ? '削除中…' : '削除する'}
+				{deleting ? m.projects_deleting() : m.projects_delete_confirm()}
 			</Button>
 		</div>
 	</div>

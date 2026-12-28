@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { goto, refreshAll } from '$app/navigation';
 	import { LogOut } from '@lucide/svelte';
 	import { authClient } from '#lib/auth-client.js';
 	import { NAVIGATION_ITEMS, activeNavigationSection } from '#lib/app-navigation.js';
 	import AppLogo from './AppLogo.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
+	import LocaleSwitcher from './LocaleSwitcher.svelte';
 
 	interface Props {
 		pathname: string;
@@ -51,7 +53,7 @@
 			signedOut = false;
 		}
 		if (!signedOut) {
-			signOutError = 'ログアウトに失敗しました。もう一度お試しください。';
+			signOutError = m.common_sign_out_failed();
 			isSigningOut = false;
 			return;
 		}
@@ -70,26 +72,27 @@
 			<span class="hidden sm:inline">DBML Editor</span>
 		</a>
 
-		<nav aria-label="メイン" class="flex items-center gap-1">
+		<nav aria-label={m.common_nav_main()} class="flex items-center gap-1">
 			{#each NAVIGATION_ITEMS as item (item.section)}
 				<a
 					href={item.href}
 					aria-current={activeSection === item.section ? 'page' : undefined}
 					class="rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:bg-secondary aria-[current=page]:font-medium aria-[current=page]:text-foreground"
 				>
-					{item.label}
+					{item.label()}
 				</a>
 			{/each}
 		</nav>
 
 		<div class="ml-auto flex items-center gap-1">
+			<LocaleSwitcher />
 			<ThemeToggle />
 			<div class="relative" bind:this={menuRoot}>
 				<button
 					bind:this={menuTrigger}
 					type="button"
 					class="ml-1 inline-flex size-8 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground ring-offset-2 ring-offset-background transition hover:ring-2 hover:ring-border focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-					aria-label="アカウントメニュー"
+					aria-label={m.common_account_menu()}
 					aria-expanded={isMenuOpen}
 					aria-controls={isMenuOpen ? 'account-menu' : undefined}
 					onclick={() => (isMenuOpen = !isMenuOpen)}
@@ -101,7 +104,7 @@
 					<div
 						id="account-menu"
 						role="region"
-						aria-label="アカウント"
+						aria-label={m.common_account()}
 						class="absolute top-full right-0 z-50 mt-2 w-64 rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg"
 					>
 						<div class="px-3 py-2">
@@ -116,7 +119,7 @@
 							disabled={isSigningOut}
 						>
 							<LogOut class="size-4" />
-							{isSigningOut ? 'ログアウト中…' : 'ログアウト'}
+							{isSigningOut ? m.common_signing_out() : m.common_sign_out()}
 						</button>
 						{#if signOutError}
 							<p class="px-3 py-2 text-xs text-destructive" role="alert">{signOutError}</p>
