@@ -69,7 +69,7 @@ magic link の検証が成功すると、そのメールアドレスの Better A
 ### `/signup/organization`（法人の組織情報入力）
 
 - 入力: 組織名 `name`、スラッグ `slug`
-- 検証: `name` 必須（trim 後非空）、`slug` 必須、`slug` は `/^[a-z0-9-]+$/`
+- 検証: `name` 必須（trim 後非空）で trim 後50文字以内、改行・制御文字・表示方向を変える文字なし（[組織名の制限](organizations-and-members.md#組織名の制限)）、`slug` 必須、`slug` は `/^[a-z0-9-]+$/`
 - `slug` が既存の有効な組織（論理削除済みを除く）と重複する場合は `409 このスラッグは既に使用されています`
 - この段階では組織を作成しない。trim 済みの `name` と `slug` を、Better Auth user ID とともに署名付き Cookie `pending_organization`（HttpOnly、Secure、SameSite=Lax、有効期限10分）に保存し、`/signup/account?userType=corporate` へ遷移する
 - 途中で登録をやめても組織は残らない
@@ -82,6 +82,7 @@ magic link の検証が成功すると、そのメールアドレスの Better A
 - emailVerified が true のBetter Auth sessionを必須とする
 - 個人ユーザーは組織に所属しない `member` として作成する
 - 法人ユーザーは `pending_organization` Cookie が必須。Cookie が無い・改ざん・期限切れ・別の Better Auth user ID 宛ての場合は `403 組織登録の手続きが無効です。最初からやり直してください`
+- Cookie の組織名が制限を満たさない場合は `400` で、[組織名の制限](organizations-and-members.md#組織名の制限)のメッセージに `。法人情報の入力からやり直してください` を付けて返す
 - 法人ユーザーは、Cookie の組織と、その組織の `owner` となる業務ユーザーを1つの D1 batch で作成する。どちらかが失敗すれば両方とも作成しない。成功したら Cookie を削除する
 - Cookie 発行後に同じ `slug` の組織が作られていた場合は `409 このスラッグは既に使用されています。法人情報の入力からやり直してください`
 - 登録済み判定は Better Auth user ID の一致で行う。論理削除された業務ユーザーと同じ Better Auth user ID でも、新しい業務ユーザーとして登録できる
