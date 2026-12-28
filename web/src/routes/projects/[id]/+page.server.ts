@@ -3,6 +3,9 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
+const SAVE_CONFLICT_ERROR =
+	'別のタブや端末でこのプロジェクトが更新されています。編集内容をダウンロードして控えてから、ページを再読み込みしてください';
+
 export const load: PageServerLoad = async ({ params, locals }) => {
 	const session = locals.session;
 	if (!session?.uid) {
@@ -61,9 +64,16 @@ export const actions: Actions = {
 		const data = await request.formData();
 		const dbmlContent = data.get('dbmlContent');
 
-		if (typeof dbmlContent !== 'string') {
+		const version = data.get('version');
+
+		if (
+			typeof dbmlContent !== 'string' ||
+			typeof version !== 'string' ||
+			!/^\d{1,15}$/.test(version)
+		) {
 			return fail(400, { error: '無効なデータです' });
 		}
+		const baseVersion = Number(version);
 
 		// Verify ownership before saving
 		const [proj] = await locals.db
@@ -74,19 +84,38 @@ export const actions: Actions = {
 			return fail(403, { error: 'このプロジェクトを編集する権限がありません' });
 		}
 
+		// 版は updated_at。同じミリ秒の保存でも版が進むように、基準の版より必ず大きくする。
+		const nextVersion = Math.max(Date.now(), baseVersion + 1);
 		const updatedProjects = await locals.db
 			.update(project)
 			.set({
 				dbmlContent,
-				updatedAt: new Date()
+				updatedAt: new Date(nextVersion)
 			})
-			.where(and(eq(project.id, projectId), isNull(project.deletedAt)))
+			.where(
+				and(
+					eq(project.id, projectId),
+					eq(project.updatedAt, new Date(baseVersion)),
+					isNull(project.deletedAt)
+				)
+			)
 			.returning({ id: project.id });
 
 		if (updatedProjects.length === 0) {
-			return fail(404, { error: 'プロジェクトが見つかりません' });
+			const [current] = await locals.db
+				.select({ dbmlContent: project.dbmlContent, updatedAt: project.updatedAt })
+				.from(project)
+				.where(and(eq(project.id, projectId), isNull(project.deletedAt)));
+			if (!current) {
+				return fail(404, { error: 'プロジェクトが見つかりません' });
+			}
+			// 保存済みの内容と同じなら失うものはない(応答を受け取れなかった保存の再送など)。
+			if (current.dbmlContent === dbmlContent) {
+				return { success: true, version: current.updatedAt.getTime() };
+			}
+			return fail(409, { error: SAVE_CONFLICT_ERROR });
 		}
 
-		return { success: true };
+		return { success: true, version: nextVersion };
 	}
 };

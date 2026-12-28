@@ -15,6 +15,7 @@ Thumbs.db
 # Env
 .env
 .env.*
+.dev.vars*
 !.env.example
 !.env.test
 wrangler.production.jsonc
@@ -32,7 +33,5 @@ test-results
 src/lib/paraglide
 project.inlang/cache/
 
-*storybook.log
-storybook-static
 
 **/*.dbml

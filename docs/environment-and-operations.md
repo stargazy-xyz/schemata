@@ -21,15 +21,16 @@
 
 ## ローカル実行
 
+依存関係はリポジトリ直下で `pnpm install` を一度実行して全パッケージ分を入れる。以降のコマンドは各ディレクトリで実行する。
+
 ### web/
 
 ```bash
-pnpm install
 pnpm run db:migrate
 pnpm run dev
 ```
 
-`pnpm run db:migrate` は Wrangler のローカル D1 に `web/migrations/` の migration を適用する。ローカルデータは `.wrangler/` に保存される。`web/compose.yaml` はアプリコンテナのみを定義し、D1 は Wrangler がローカルでエミュレートする。
+`pnpm run db:migrate` は Wrangler のローカル D1 に `web/migrations/` の migration を適用する。ローカルデータは `.wrangler/` に保存される。`web/compose.yaml` はアプリコンテナのみを定義し（ビルドコンテキストはリポジトリ直下）、D1 は Wrangler がローカルでエミュレートする。
 
 デプロイ用 D1 は別途 Cloudflare で作成し、返された ID を `web/wrangler.production.jsonc` に設定する。このファイルは Git 管理外である。デプロイ時は **必ず** `WRANGLER_CONFIG=wrangler.production.jsonc pnpm run build` でビルドし（未設定だと `wrangler.jsonc` のローカル用 D1 ID でビルドされる）（アダプターが `main` と `assets` を含むデプロイ設定を `.svelte-kit/cloudflare/worker/wrangler.json` に生成し、`.wrangler/deploy/config.json` から参照させる）、続けて `wrangler deploy` を使う。設定例では Worker preview URL を無効にし、本番 D1 をプレビュー実行から共有しない。プレビューを使う場合は専用 D1 を割り当てる。`web/wrangler.jsonc` のゼロ ID はローカル専用で、デプロイには使わない。
 
@@ -45,7 +46,6 @@ Compose の既定のプロジェクト名は `web` で、どの worktree でも�
 ### dbml-studio/
 
 ```bash
-pnpm install
 pnpm run tauri:dev
 ```
 
@@ -55,18 +55,18 @@ pnpm run tauri:dev
 | -------------- | ---------------- | ----------------------------------- | -------------------------------------------------------------------------- |
 | `web/`         | `pnpm run check` | `pnpm run lint` / `pnpm run format` | `pnpm run test:unit --run` / `pnpm run test:e2e` / `pnpm run test`（両方） |
 | `dbml-studio/` | `pnpm run check` | なし（lint・整形スクリプト未設定）  | `pnpm run test` / `pnpm run test:e2e`                                      |
+| `packages/dbml-editor/` | `pnpm run check` | `pnpm run lint` | `pnpm run test` |
 
 コード変更後は **対象テスト → `pnpm run build`（`web/` は `check` に必要な生成物を作る） → `pnpm run check` → `pnpm run lint` → 全テスト** をすべて通す。UI を変更した場合は日本語フォントを確認したうえで Playwright のスクリーンショットを撮る。
 
 ### テスト構成（web/）
 
-Vitest は3プロジェクトに分かれる（`web/vite.config.ts`）。アサーションが1つもないテストは失敗する（`expect.requireAssertions`）。
+Vitest は2プロジェクトに分かれる（`web/vite.config.ts`）。アサーションが1つもないテストは失敗する（`expect.requireAssertions`）。
 
 | プロジェクト | 対象                                                                | 実行環境                        |
 | ------------ | ------------------------------------------------------------------- | ------------------------------- |
 | `client`     | `src/**/*.svelte.{test,spec}.{js,ts}`（`src/lib/server/**` を除外） | Playwright Chromium（headless） |
 | `server`     | `src/**/*.{test,spec}.{js,ts}`（`*.svelte.*` を除外）               | Node                            |
-| `storybook`  | `.storybook` の設定に基づくストーリー                               | Playwright Chromium（headless） |
 
 E2E は e2e-dev（`web/e2e/**/*.e2e.ts`、設定は `web/e2e.config.ts`）。`pnpm run dev --port 3300` を起動し（起動済みなら再利用）、`E2E_BASE_URL` を指定すると外部 URL を対象にする。`dbml-studio/` も同様に `e2e/**/*.e2e.ts`（port 3310）を `pnpm run test:e2e` で実行する。
 
@@ -80,7 +80,6 @@ E2E は e2e-dev（`web/e2e/**/*.e2e.ts`、設定は `web/e2e.config.ts`）。`pn
 | web ローカルプレビュー | `pnpm run build` のあと `pnpm run preview`（`wrangler dev`、port 4173）                     |
 | Cloudflare 型生成      | `pnpm run gen`（`wrangler types`）。`pnpm run check` も先頭で実行する                        |
 | studio ビルド          | `pnpm run tauri:build` / `tauri:build:mac`（`.app`）/ `tauri:build:windows`（`nsis`, `msi`） |
-| Storybook              | `pnpm run storybook`（port 6006）/ `pnpm run build-storybook`                                |
 
 `wrangler deploy` は Claude Code の `permissions.allow` にあり、機械的な確認は入らない。デプロイは人間の承認を経て実施する。
 

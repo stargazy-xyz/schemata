@@ -13,21 +13,22 @@
 		Trash2,
 		X
 	} from '@lucide/svelte';
-	import DbmlCodeEditor from '#lib/components/DbmlCodeEditor.svelte';
-	import DbmlDiagram from '#lib/components/DbmlDiagram.svelte';
-	import EditorStatus from '#lib/components/EditorStatus.svelte';
-	import HelpTooltip from '#lib/components/HelpTooltip.svelte';
-	import SplitPane from '#lib/components/SplitPane.svelte';
 	import ProjectDeleteDialog from '#lib/components/ProjectDeleteDialog.svelte';
 	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
-	import { validateDbml, type ValidationResult } from '#lib/dbml-validator.js';
 	import {
-		SPLIT_RATIO_STORAGE_KEY,
 		DEFAULT_SPLIT_RATIO,
+		DbmlCodeEditor,
+		DbmlDiagram,
+		EditorStatus,
+		HelpTooltip,
+		SPLIT_RATIO_STORAGE_KEY,
+		SplitPane,
 		isSaveShortcut,
 		parseStoredSplitRatio,
-		saveShortcutLabel
-	} from '#lib/editor-layout.js';
+		saveShortcutLabel,
+		validateDbml,
+		type ValidationResult
+	} from '@schemata/dbml-editor';
 	import {
 		isFileSystemAccessSupported,
 		openDbmlFile,
@@ -47,6 +48,8 @@
 	const initialContent = untrack(() => project.dbmlContent);
 	let content = $state(initialContent);
 	let savedContent = $state(initialContent);
+	// The stored version the editor is based on. Invalidated load data must not advance it.
+	let savedVersion = untrack(() => project.updatedAt.getTime());
 	let isEdited = $derived(content !== savedContent);
 	let isSaving = $state(false);
 	let saveError = $state<string | null>(null);
@@ -229,6 +232,7 @@
 		try {
 			const formData = new FormData();
 			formData.set('dbmlContent', savingContent);
+			formData.set('version', String(savedVersion));
 
 			const response = await fetch(`/projects/${project.id}?/save`, {
 				method: 'POST',
@@ -245,6 +249,7 @@
 			}
 			if (outcome.saved) {
 				savedContent = savingContent;
+				savedVersion = outcome.version ?? savedVersion;
 			} else {
 				saveError = outcome.message;
 			}
@@ -432,6 +437,7 @@
 				state={isSaving ? 'saving' : isEdited ? 'unsaved' : 'saved'}
 				hasError={!validation.valid}
 				errorLabel="DBMLエラー"
+				errorClass="max-md:sr-only"
 			/>
 
 			<div class="ml-auto flex shrink-0 items-center gap-1">

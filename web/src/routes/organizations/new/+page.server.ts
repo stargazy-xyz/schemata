@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { user } from '#lib/server/db/schema.js';
 import { and, eq, isNull } from 'drizzle-orm';
 import { createOrganizationForOwner } from '#lib/server/services/organization-creation.js';
+import { organizationNameError } from '#lib/organization-name.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const AFFILIATED_USER_ERROR = '既に組織に所属しているため、新しい組織を作成できません';
@@ -43,6 +44,9 @@ export const actions: Actions = {
 		if (!name || typeof name !== 'string' || name.trim() === '') {
 			return fail(400, { name: name ?? '', slug: slug ?? '', error: '組織名を入力してください' });
 		}
+
+		const nameError = organizationNameError(name);
+		if (nameError) return fail(400, { name, slug: slug ?? '', error: nameError });
 
 		if (!slug || typeof slug !== 'string' || slug.trim() === '') {
 			return fail(400, {
