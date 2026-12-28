@@ -135,4 +135,4 @@ Rust 側（`src-tauri/src/lib.rs`）は `dialog` / `fs` / `process` / `updater` 
 
 ## 検証
 
-`pnpm run check`（`svelte-kit sync` + `svelte-check`）、`pnpm run test`（Vitest）。ユニットテストは `dbml-validator` / `tauri-security`（CSP と fs 権限の設定検査）/ `file-system` / `unsaved-changes` / `updater` / `i18n` / `theme` / `dbml-diagram-parser` / `dbml-diagram-layout` に存在する。
+`pnpm run check`（`svelte-kit sync` + `svelte-check`）、`pnpm run test`（Vitest）。ユニットテストは `tauri-security`（CSP と fs 権限の設定検査）/ `file-system` / `unsaved-changes` / `updater` / `i18n` / `theme` に存在する（エディタ部分のテストは `packages/dbml-editor/`）。

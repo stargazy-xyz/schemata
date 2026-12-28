@@ -1,6 +1,8 @@
 # DBML エディタ仕様（両アプリ共通）
 
-`web/` と `dbml-studio/` で同一の仕様。実装は各アプリに並存する（`src/lib/components/DbmlCodeEditor.svelte` / `DbmlDiagram.svelte` / `dbml-diagram-parser.ts` / `dbml-diagram-layout.ts`）。
+`web/` と `dbml-studio/` で同一の仕様。実装は共有パッケージ `packages/dbml-editor`（`@schemata/dbml-editor`）に1つだけ置き、両アプリが `workspace:*` で参照する。コンポーネントは `src/components/`（`DbmlCodeEditor.svelte` / `DbmlDiagram.svelte` / `SplitPane.svelte` / `EditorStatus.svelte` / `HelpTooltip.svelte`）、純粋ロジックは `src/`（`dbml-validator.ts` / `editor-layout.ts`）と `src/components/`（`dbml-diagram-*.ts`）にあり、すべて `src/index.ts` から公開する。
+
+アプリごとの差分は props で渡す。ブラウザ・Tauri・サーバー固有の API はパッケージに持ち込まない。
 
 ## 状態モデル
 
@@ -37,7 +39,7 @@ CodeMirror 6。有効な拡張:
 - キーマップ: default / history / search / completion、Tab でのインデント（`indentWithTab`）
 - 高さは 100%、スクロールは `.cm-scroller` が担当
 
-テーマ（`code-editor-theme.ts`、両アプリ共通）:
+テーマ（`code-editor-theme.ts`）:
 
 - 背景・ガター・選択範囲・カーソル・補完ポップアップはアプリの色トークン（CSS 変数）を参照する。`<html>` の `dark` クラスが切り替わるとエディタも追従し、再構成は不要
 - シンタックスハイライトは `--color-syntax-*` トークン（keyword / type / string / number / comment）で着色する。未定義のタグは CodeMirror 既定のハイライトにフォールバックする
@@ -166,14 +168,15 @@ note を持つカラムにホバーすると、テーブル右外（テーブル
 
 ## i18n
 
-- `dbml-studio/` はダイアグラム内の文言（`Parse error` / `Diagram` / 空状態）を `locale` prop 経由でローカライズする
-- `web/` は英語・日本語の固定文言（Paraglide は導入済みだが UI 文言には未適用）
+- エディタ内の文言（検索パネル、ダイアグラム、ヘルプ、エラー表示）は `editor-messages.ts` が `ja` / `en` / `es` を持ち、`DbmlCodeEditor` / `DbmlDiagram` / `HelpTooltip` の `locale` prop（既定 `ja`）で切り替える
+- `dbml-studio/` は自前の `i18n.ts` のロケールを `locale` に渡す。`web/` は `locale` を渡さず日本語固定（Paraglide は導入済みだが UI 文言には未適用）
+- `SplitPane` の `tabletSplit`（既定 `true`）が `false` のとき、左右分割は幅 1024px 以上になる。`EditorStatus` の `statusClass` / `errorClass` で狭幅時の表示を呼び出し側が指定する
 
 ## 検証（`dbml-validator.ts`）
 
-`validateDbml(content)` は `{ valid, error, position? }` を返す純粋関数。
+`validateDbml(content, emptyContentError?)` は `{ valid, error, position? }` を返す純粋関数。
 
-- 内容が空（trim 後）: `valid: false`、`DBMLの内容が空です`（`dbml-studio/` は第2引数でメッセージを差し替え可能・既定は同文言）
+- 内容が空（trim 後）: `valid: false`、`DBMLの内容が空です`（第2引数でメッセージを差し替え可能・既定は同文言）
 - パース成功: `valid: true`、`error: null`
 - パース失敗: `valid: false`。最初の診断のメッセージを表示し、位置が分かる場合は `position` に行と列を格納する。診断がなければ例外のメッセージか `Unknown parse error` を使う
 

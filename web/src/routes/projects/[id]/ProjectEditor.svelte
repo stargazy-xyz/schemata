@@ -12,20 +12,21 @@
 		HardDriveUpload,
 		X
 	} from '@lucide/svelte';
-	import DbmlCodeEditor from '#lib/components/DbmlCodeEditor.svelte';
-	import DbmlDiagram from '#lib/components/DbmlDiagram.svelte';
-	import EditorStatus from '#lib/components/EditorStatus.svelte';
-	import HelpTooltip from '#lib/components/HelpTooltip.svelte';
-	import SplitPane from '#lib/components/SplitPane.svelte';
 	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
-	import { validateDbml, type ValidationResult } from '#lib/dbml-validator.js';
 	import {
-		SPLIT_RATIO_STORAGE_KEY,
 		DEFAULT_SPLIT_RATIO,
+		DbmlCodeEditor,
+		DbmlDiagram,
+		EditorStatus,
+		HelpTooltip,
+		SPLIT_RATIO_STORAGE_KEY,
+		SplitPane,
 		isSaveShortcut,
 		parseStoredSplitRatio,
-		saveShortcutLabel
-	} from '#lib/editor-layout.js';
+		saveShortcutLabel,
+		validateDbml,
+		type ValidationResult
+	} from '@schemata/dbml-editor';
 	import {
 		isFileSystemAccessSupported,
 		openDbmlFile,
@@ -406,6 +407,7 @@
 				state={isSaving ? 'saving' : isEdited ? 'unsaved' : 'saved'}
 				hasError={!validation.valid}
 				errorLabel="DBMLエラー"
+				errorClass="max-md:sr-only"
 			/>
 
 			<div class="ml-auto flex shrink-0 items-center gap-1">

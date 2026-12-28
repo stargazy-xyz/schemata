@@ -1,9 +1,12 @@
 services:
   web:
     build:
-      context: .
+      context: ..
+      dockerfile: web/Dockerfile
     ports:
       - '${WEB_PORT:-5173}:5173'
     volumes:
-      - .:/app
+      - ..:/app
       - /app/node_modules
+      - /app/web/node_modules
+      - /app/packages/dbml-editor/node_modules

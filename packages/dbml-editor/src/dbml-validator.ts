@@ -17,18 +17,26 @@ function firstDiagnostic(error: unknown): ValidationResult | undefined {
 	const location = 'location' in diagnostic && diagnostic.location;
 	if (!location || typeof location !== 'object' || !('start' in location)) return result;
 	const start = location.start;
-	if (!start || typeof start !== 'object' || !('line' in start) || !('column' in start)) return result;
+	if (!start || typeof start !== 'object' || !('line' in start) || !('column' in start))
+		return result;
 	const { line, column } = start;
 	if (
-		typeof line === 'number' && Number.isSafeInteger(line) && line > 0 &&
-		typeof column === 'number' && Number.isSafeInteger(column) && column > 0
+		typeof line === 'number' &&
+		Number.isSafeInteger(line) &&
+		line > 0 &&
+		typeof column === 'number' &&
+		Number.isSafeInteger(column) &&
+		column > 0
 	) {
 		result.position = { line, column };
 	}
 	return result;
 }
 
-export function validateDbml(content: string, emptyContentError = 'DBMLの内容が空です'): ValidationResult {
+export function validateDbml(
+	content: string,
+	emptyContentError = 'DBMLの内容が空です'
+): ValidationResult {
 	if (!content.trim()) {
 		return { valid: false, error: emptyContentError };
 	}

@@ -8,3 +8,6 @@
 # Python キャッシュ
 __pycache__/
 *.pyc
+
+# pnpm workspace
+node_modules/

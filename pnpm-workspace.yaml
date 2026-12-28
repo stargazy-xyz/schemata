@@ -1,3 +1,8 @@
+packages:
+  - web
+  - dbml-studio
+  - packages/*
+
 allowBuilds:
   esbuild: true
   protobufjs: true

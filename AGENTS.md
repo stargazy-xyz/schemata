@@ -20,7 +20,7 @@
 
 ## プロジェクト境界
 
-- `web/` は SvelteKit の Web アプリ、`dbml-studio/` は Tauri のデスクトップアプリ。ブラウザ・Tauri・サーバー固有の API を共有モジュールに持ち込まない。詳細は `.agents/rules/coding.md`。
+- `web/` は SvelteKit の Web アプリ、`dbml-studio/` は Tauri のデスクトップアプリ、`packages/dbml-editor/` は両者が共有する DBML エディタ。ブラウザ・Tauri・サーバー固有の API を共有モジュールに持ち込まない。詳細は `.agents/rules/coding.md`。
 
 ## 状況別に読むルール
 
@@ -52,6 +52,7 @@
 
 - `web/`: `pnpm run build`、`pnpm run check`、`pnpm run lint`、`pnpm run test:unit --run`（この順。clone 直後は build が作る生成物がないと check が、check が作る型がないと lint が失敗する）
 - `dbml-studio/`: `pnpm run check`、`pnpm run test`、`pnpm run build`、`cargo check --manifest-path src-tauri/Cargo.toml`
+- `packages/dbml-editor/`（共有エディタ）: `pnpm run check`、`pnpm run lint`、`pnpm run test`。変更したら `web/` と `dbml-studio/` の検証も実行する
 
 ### 境界（自動で実行しない）
 

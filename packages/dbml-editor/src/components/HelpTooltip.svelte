@@ -1,18 +1,22 @@
 <script lang="ts">
 	import { CircleHelp } from '@lucide/svelte';
+	import { editorMessages, type EditorLocale } from './editor-messages';
+
+	let { locale = 'ja' }: { locale?: EditorLocale } = $props();
+	let text = $derived(editorMessages[locale]);
 	let isOpen = $state(false);
 	let rootElement: HTMLDivElement | undefined = $state();
 	let triggerElement: HTMLButtonElement | undefined = $state();
 	let panelElement: HTMLDivElement | undefined = $state();
 	const panelId = 'editor-help-panel';
 
-	const shortcuts = [
-		{ label: '保存', keys: 'Cmd/Ctrl + S' },
-		{ label: 'テーブル移動', keys: 'ヘッダーを左クリック + ドラッグ' },
-		{ label: 'カラム接続', keys: 'カラム行を左クリック + 別カラムへドラッグ' },
-		{ label: 'キャンバス移動', keys: '中クリック or Shift + 左クリック + ドラッグ' },
-		{ label: 'ズーム', keys: 'Ctrl/Cmd + スクロール' }
-	];
+	let shortcuts = $derived([
+		{ label: text.saveShortcut, keys: text.saveShortcutDescription },
+		{ label: text.moveTable, keys: text.moveTableDescription },
+		{ label: text.connectColumns, keys: text.connectColumnsDescription },
+		{ label: text.moveCanvas, keys: text.moveCanvasDescription },
+		{ label: text.zoom, keys: text.zoomDescription }
+	]);
 
 	$effect(() => {
 		const panel = panelElement;
@@ -52,8 +56,8 @@
 		bind:this={triggerElement}
 		type="button"
 		class="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-expanded:bg-accent aria-expanded:text-accent-foreground"
-		aria-label="ヘルプ"
-		title="ヘルプ"
+		aria-label={text.help}
+		title={text.help}
 		aria-expanded={isOpen}
 		aria-controls={isOpen ? panelId : undefined}
 		onclick={() => (isOpen = !isOpen)}
@@ -65,11 +69,11 @@
 		<div
 			id={panelId}
 			role="region"
-			aria-label="操作ガイド"
+			aria-label={text.helpTitle}
 			bind:this={panelElement}
 			class="absolute top-full right-0 z-50 mt-2 max-h-[calc(100dvh-6rem)] w-80 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden max-sm:right-2 max-sm:mt-1 max-sm:max-w-[calc(100%-1rem)]"
 		>
-			<h3 class="px-3 pt-2.5 pb-2 text-xs font-medium text-muted-foreground">操作ガイド</h3>
+			<h3 class="px-3 pt-2.5 pb-2 text-xs font-medium text-muted-foreground">{text.helpTitle}</h3>
 			<dl class="text-sm">
 				{#each shortcuts as shortcut (shortcut.label)}
 					<div class="flex items-baseline justify-between gap-4 rounded-md px-3 py-2">

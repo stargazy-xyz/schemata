@@ -4,8 +4,13 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 # Node 25 以降は corepack を同梱しないため、先に導入する
 RUN npm install -g corepack@0.37.0 && corepack enable
+# ビルドコンテキストはリポジトリ直下（compose.yaml の context: ..）。web/ が workspace パッケージに依存する
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
+COPY web/package.json web/
+COPY dbml-studio/package.json dbml-studio/
+COPY packages/dbml-editor/package.json packages/dbml-editor/
+RUN pnpm install --frozen-lockfile --filter web...
 COPY . .
+WORKDIR /app/web
 EXPOSE 5173
 CMD ["pnpm", "run", "dev", "--host", "0.0.0.0", "--port", "5173"]
