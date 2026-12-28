@@ -7,7 +7,7 @@ RUN npm install -g corepack@0.37.0 && corepack enable
 # ビルドコンテキストはリポジトリ直下（compose.yaml の context: ..）。web/ が workspace パッケージに依存する
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY web/package.json web/
-COPY dbml-studio/package.json dbml-studio/
+COPY schemata-desktop/package.json schemata-desktop/
 COPY packages/dbml-editor/package.json packages/dbml-editor/
 RUN pnpm install --frozen-lockfile --filter dblm-editor...
 COPY . .
