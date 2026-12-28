@@ -96,7 +96,7 @@ Rust 側（`src-tauri/src/lib.rs`）は `dialog` / `fs` / `process` / `updater` 
 - 決定順: `localStorage` の `locale` が有効値ならそれ → ブラウザ / OS 言語の言語部分（`ja-JP` → `ja`）が有効値ならそれ → **既定 `ja`**
 - 変更時は `document.documentElement.lang` を更新し、`localStorage` に保存する
 - メッセージは3ロケール分を同一構造で定義し、型で網羅性を担保する（`satisfies Record<Locale, Record<string, string>>`）
-- 対象範囲: アプリ名、メニュー・ボタン、設定ダイアログ、ヘルプ、エラー文言、ダイアグラムの空状態・エラー見出し、テンプレートのコメント文
+- 対象範囲: アプリ名、メニュー・ボタン、設定ダイアログ、エラー文言、テンプレートのコメント文（ヘルプとダイアグラムの文言は共有パッケージの `editor-messages.ts`）
 
 ## テーマ（`src/lib/theme.ts`）
 

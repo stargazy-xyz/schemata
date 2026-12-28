@@ -9,7 +9,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY web/package.json web/
 COPY dbml-studio/package.json dbml-studio/
 COPY packages/dbml-editor/package.json packages/dbml-editor/
-RUN pnpm install --frozen-lockfile --filter web...
+RUN pnpm install --frozen-lockfile --filter dblm-editor...
 COPY . .
 WORKDIR /app/web
 EXPOSE 5173

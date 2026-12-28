@@ -1,6 +1,6 @@
 # DBML エディタ仕様（両アプリ共通）
 
-`web/` と `dbml-studio/` で同一の仕様。実装は共有パッケージ `packages/dbml-editor`（`@schemata/dbml-editor`）に1つだけ置き、両アプリが `workspace:*` で参照する。コンポーネントは `src/components/`（`DbmlCodeEditor.svelte` / `DbmlDiagram.svelte` / `SplitPane.svelte` / `EditorStatus.svelte` / `HelpTooltip.svelte`）、純粋ロジックは `src/`（`dbml-validator.ts` / `editor-layout.ts`）と `src/components/`（`dbml-diagram-*.ts`）にあり、すべて `src/index.ts` から公開する。
+`web/` と `dbml-studio/` で同一の仕様。実装は共有パッケージ `packages/dbml-editor`（`@schemata/dbml-editor`）に1つだけ置き、両アプリが `workspace:*` で参照する。コンポーネントは `src/components/`（`DbmlCodeEditor.svelte` / `DbmlDiagram.svelte` / `SplitPane.svelte` / `EditorStatus.svelte` / `HelpTooltip.svelte`）、純粋ロジックは `src/`（`dbml-validator.ts` / `editor-layout.ts`）と `src/components/`（`dbml-diagram-*.ts`）にあり、コンポーネントと `validateDbml` / `editor-layout` / `editor-messages` は `src/index.ts` から公開する。
 
 アプリごとの差分は props で渡す。ブラウザ・Tauri・サーバー固有の API はパッケージに持ち込まない。
 
