@@ -255,9 +255,9 @@ describe('createOrganizationForOwner with local D1', () => {
 		await addMembership(target.id, createdOrganization.id, 'member');
 		const owner = createdOwner;
 		const repository = createOrganizationRepository(db);
-		const originalFindUserByEmail = repository.findUserByEmail.bind(repository);
-		repository.findUserByEmail = async (email, organizationId) => {
-			const targetUser = await originalFindUserByEmail(email, organizationId);
+		const originalFindMemberByEmail = repository.findMemberByEmail.bind(repository);
+		repository.findMemberByEmail = async (organizationId, email) => {
+			const targetUser = await originalFindMemberByEmail(organizationId, email);
 			if (!targetUser) return targetUser;
 			await db.update(authUser).set({ emailVerified: false }).where(eq(authUser.id, authUserId));
 			return targetUser;
@@ -479,16 +479,16 @@ describe('createOrganizationForOwner with local D1', () => {
 		expect(await addMember('öther@example.test')).toMatchObject({ status: 409 });
 
 		const repository = createOrganizationRepository(db);
-		const foundMember = await repository.findUserByEmail(
-			'ÖTHER@EXAMPLE.TEST',
-			createdOrganization.id
+		const foundMember = await repository.findMemberByEmail(
+			createdOrganization.id,
+			'ÖTHER@EXAMPLE.TEST'
 		);
 		expect(foundMember).toMatchObject({ id: createdMember.id, role: 'member' });
-		const foundOutsideOrganization = await repository.findUserByEmail(
-			'ÖTHER@EXAMPLE.TEST',
-			existingOrganization.id
+		const foundOutsideOrganization = await repository.findMemberByEmail(
+			existingOrganization.id,
+			'ÖTHER@EXAMPLE.TEST'
 		);
-		expect(foundOutsideOrganization).toMatchObject({ id: createdMember.id, role: null });
+		expect(foundOutsideOrganization).toBeUndefined();
 	});
 
 	it('rolls back the organization when assigning the owner fails', async () => {

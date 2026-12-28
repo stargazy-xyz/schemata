@@ -7,6 +7,7 @@ import { getRuntimeEnvironment } from '#lib/server/runtime-environment.js';
 import { sendOrganizationInvitationEmail } from '#lib/server/invitation-email.js';
 import {
 	createOrganizationInvitation,
+	INVITATION_ATTEMPT_LIMIT_ERROR,
 	listOrganizationPendingInvitations,
 	revokeOrganizationInvitation,
 	type InvitationCreationResult
@@ -28,7 +29,11 @@ const CREATION_FAILURES: Record<
 		message: 'メールアドレスの確認が完了していないユーザーは招待できません'
 	},
 	'already-affiliated': { status: 409, message: 'このユーザーは既にこの組織に所属しています' },
-	duplicate: { status: 409, message: 'このメールアドレスには既に招待を送っています' }
+	duplicate: { status: 409, message: 'このメールアドレスには既に招待を送っています' },
+	'rate-limited': {
+		status: 429,
+		message: INVITATION_ATTEMPT_LIMIT_ERROR
+	}
 };
 
 /** The organization and the signed-in user's membership in it, or null when either is missing. */
@@ -102,7 +107,7 @@ export const actions: Actions = {
 
 		const result = await createOrganizationInvitation(locals.db, {
 			organizationId: resolved.organization.id,
-			inviter: { id: currentUser.id, role: currentUser.role },
+			inviter: { id: currentUser.id, authUserId: resolved.session.uid, role: currentUser.role },
 			email,
 			role,
 			now: new Date()

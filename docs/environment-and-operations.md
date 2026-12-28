@@ -60,13 +60,12 @@ pnpm run tauri:dev
 
 ### テスト構成（web/）
 
-Vitest は3プロジェクトに分かれる（`web/vite.config.ts`）。アサーションが1つもないテストは失敗する（`expect.requireAssertions`）。
+Vitest は2プロジェクトに分かれる（`web/vite.config.ts`）。アサーションが1つもないテストは失敗する（`expect.requireAssertions`）。
 
 | プロジェクト | 対象                                                                | 実行環境                        |
 | ------------ | ------------------------------------------------------------------- | ------------------------------- |
 | `client`     | `src/**/*.svelte.{test,spec}.{js,ts}`（`src/lib/server/**` を除外） | Playwright Chromium（headless） |
 | `server`     | `src/**/*.{test,spec}.{js,ts}`（`*.svelte.*` を除外）               | Node                            |
-| `storybook`  | `.storybook` の設定に基づくストーリー                               | Playwright Chromium（headless） |
 
 E2E は e2e-dev（`web/e2e/**/*.e2e.ts`、設定は `web/e2e.config.ts`）。`pnpm run dev --port 3300` を起動し（起動済みなら再利用）、`E2E_BASE_URL` を指定すると外部 URL を対象にする。`dbml-studio/` も同様に `e2e/**/*.e2e.ts`（port 3310）を `pnpm run test:e2e` で実行する。
 
@@ -80,9 +79,8 @@ E2E は e2e-dev（`web/e2e/**/*.e2e.ts`、設定は `web/e2e.config.ts`）。`pn
 | web ローカルプレビュー | `pnpm run build` のあと `pnpm run preview`（`wrangler dev`、port 4173）                     |
 | Cloudflare 型生成      | `pnpm run gen`（`wrangler types`）。`pnpm run check` も先頭で実行する                        |
 | studio ビルド          | `pnpm run tauri:build` / `tauri:build:mac`（`.app`）/ `tauri:build:windows`（`nsis`, `msi`） |
-| Storybook              | `pnpm run storybook`（port 6006）/ `pnpm run build-storybook`                                |
 
-組織の所属は `organization_member` が持つ。`0007_organization_member.sql` は適用時点の `user.organization_id` / `user.role` を一度だけ移し、その後は旧列を更新しない。既存データのある D1 には、組織・メンバー・招待の書き込みを止めたうえで migration を適用して同じリリースをデプロイし、そのあと再開する。適用後に旧版の Worker へ戻すと、新版で行った所属・ロールの変更が旧版に反映されないため、戻す場合は別途データを補正する。
+組織の所属は `organization_member` が持つ。`0009_organization_member.sql` は適用時点の `user.organization_id` / `user.role` を一度だけ移し、その後は旧列を更新しない。既存データのある D1 には、組織・メンバー・招待の書き込みを止めたうえで migration を適用して同じリリースをデプロイし、そのあと再開する。適用後に旧版の Worker へ戻すと、新版で行った所属・ロールの変更が旧版に反映されないため、戻す場合は別途データを補正する。
 
 `wrangler deploy` は Claude Code の `permissions.allow` にあり、機械的な確認は入らない。デプロイは人間の承認を経て実施する。
 

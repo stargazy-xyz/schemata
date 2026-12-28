@@ -1,4 +1,4 @@
-import { and, asc, eq, exists, gt, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, exists, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { canInviteWithRole, type MemberRole } from '#lib/members.js';
 import {
@@ -6,6 +6,7 @@ import {
 	normalizedUserEmail,
 	organization,
 	organizationInvitation,
+	organizationInvitationAttempt,
 	organizationMember,
 	user
 } from '#lib/server/db/schema.js';
@@ -16,6 +17,13 @@ import {
 } from './unique-constraint-errors';
 
 export const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * Attempts allowed per window, both for one organization and for one inviting user. Invitations and
+ * direct member additions share it, because each of them reveals whether an address is registered.
+ */
+export const INVITATION_ATTEMPT_LIMIT = 20;
+export const INVITATION_ATTEMPT_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const INVITATION_ATTEMPT_LIMIT_ERROR = `招待とメンバー追加は、失敗したものも含めて、組織ごと・利用者ごとに直近24時間で合わせて${INVITATION_ATTEMPT_LIMIT}回までです。時間をおいてからやり直してください`;
 
 export type InvitationCreationResult =
 	| { ok: true; invitationId: number; email: string }
@@ -26,7 +34,8 @@ export type InvitationCreationResult =
 				| 'user-not-found'
 				| 'email-unverified'
 				| 'already-affiliated'
-				| 'duplicate';
+				| 'duplicate'
+				| 'rate-limited';
 	  };
 
 export type InvitationAcceptanceResult =
@@ -35,19 +44,74 @@ export type InvitationAcceptanceResult =
 // other organizations never blocks an invitation.
 
 /**
+ * Record one invitation or member addition attempt, or return false when the organization or the inviter has none left.
+ * Every record older than the window is discarded here, including those of organizations and users
+ * that make no further attempts.
+ */
+export async function reserveInvitationAttempt(
+	db: DbClient,
+	params: { organizationId: number; inviterAuthUserId: string; now: Date }
+): Promise<boolean> {
+	const windowStart = new Date(params.now.getTime() - INVITATION_ATTEMPT_WINDOW_MS);
+	const sameOrganization = eq(organizationInvitationAttempt.organizationId, params.organizationId);
+	const sameInviter = eq(organizationInvitationAttempt.inviterAuthUserId, params.inviterAuthUserId);
+	const attemptsInWindow = (owner: typeof sameOrganization) =>
+		db
+			.select({ value: count() })
+			.from(organizationInvitationAttempt)
+			.where(and(owner, gt(organizationInvitationAttempt.createdAt, windowStart)));
+
+	const [, reservedAttempts] = await db.batch([
+		db
+			.delete(organizationInvitationAttempt)
+			.where(lte(organizationInvitationAttempt.createdAt, windowStart)),
+		// The limits are counted inside the insert so concurrent requests cannot pass them together.
+		db
+			.insert(organizationInvitationAttempt)
+			.select(
+				db
+					.select({
+						id: sql<number | null>`null`.as('id'),
+						organizationId: sql<number>`${params.organizationId}`.as('organizationId'),
+						inviterAuthUserId: sql<string>`${params.inviterAuthUserId}`.as('inviterAuthUserId'),
+						createdAt: sql<number>`${params.now.getTime()}`.as('createdAt')
+					})
+					.from(organization)
+					.where(
+						and(
+							eq(organization.id, params.organizationId),
+							sql`(${attemptsInWindow(sameOrganization)}) < ${INVITATION_ATTEMPT_LIMIT}`,
+							sql`(${attemptsInWindow(sameInviter)}) < ${INVITATION_ATTEMPT_LIMIT}`
+						)
+					)
+			)
+			.returning({ id: organizationInvitationAttempt.id })
+	]);
+	return reservedAttempts.length > 0;
+}
+
+/**
  * Create a pending invitation for a registered, verified user who is not yet a member of the organization.
  * The caller must already have confirmed that the inviter is an active member of the organization.
+ * Every call uses up one rate-limited attempt, whether or not an invitation results.
  */
 export async function createOrganizationInvitation(
 	db: DbClient,
 	params: {
 		organizationId: number;
-		inviter: { id: number; role: MemberRole };
+		inviter: { id: number; authUserId: string; role: MemberRole };
 		email: string;
 		role: MemberRole;
 		now: Date;
 	}
 ): Promise<InvitationCreationResult> {
+	// Before any check on the invitee, so a limited caller learns nothing about the address.
+	const reserved = await reserveInvitationAttempt(db, {
+		organizationId: params.organizationId,
+		inviterAuthUserId: params.inviter.authUserId,
+		now: params.now
+	});
+	if (!reserved) return { ok: false, reason: 'rate-limited' };
 	if (!canInviteWithRole(params.inviter.role, params.role)) {
 		return { ok: false, reason: 'role-not-allowed' };
 	}

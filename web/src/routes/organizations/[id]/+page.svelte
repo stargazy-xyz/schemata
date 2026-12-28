@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { matchesSavedOrganizationName } from '#lib/organization-name.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import {
 		Card,
@@ -16,7 +17,9 @@
 	let { data, form } = $props();
 
 	let deleteConfirmation = $state('');
-	const canDelete = $derived(deleteConfirmation === data.organization.name);
+	const canDelete = $derived(
+		matchesSavedOrganizationName(deleteConfirmation, data.organization.name)
+	);
 </script>
 
 <main class="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">

@@ -11,7 +11,7 @@ function createMockRepo(overrides: Partial<OrganizationRepository> = {}): Organi
 	return {
 		findOrganizationById: vi.fn().mockResolvedValue(undefined),
 		findUserInOrganization: vi.fn().mockResolvedValue(undefined),
-		findUserByEmail: vi.fn().mockResolvedValue(undefined),
+		findMemberByEmail: vi.fn().mockResolvedValue(undefined),
 		updateUserRole: vi.fn().mockResolvedValue([{ id: 1 }]),
 		softDeleteOrganization: vi.fn().mockResolvedValue(undefined),
 		...overrides
@@ -112,14 +112,14 @@ describe('addOrganizationAdmin', () => {
 		});
 
 		expect(result.success).toBe(false);
-		expect(result.error).toBe('指定されたメールアドレスのユーザーが見つかりません');
+		expect(result.error).toBe('この組織に該当するメンバーが見つかりません');
 	});
 
 	it('should reject granting admin to an unlinked user', async () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
-			findUserByEmail: vi.fn().mockResolvedValue({
+			findMemberByEmail: vi.fn().mockResolvedValue({
 				id: 2,
 				role: 'member',
 				authUserId: null,
@@ -144,7 +144,7 @@ describe('addOrganizationAdmin', () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
-			findUserByEmail: vi.fn().mockResolvedValue({
+			findMemberByEmail: vi.fn().mockResolvedValue({
 				id: 2,
 				role: 'member',
 				authUserId: 'unverified-target',
@@ -166,7 +166,7 @@ describe('addOrganizationAdmin', () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
-			findUserByEmail: vi.fn().mockResolvedValue({
+			findMemberByEmail: vi.fn().mockResolvedValue({
 				id: 2,
 				role: 'member',
 				authUserId: 'verified-target',
@@ -188,7 +188,7 @@ describe('addOrganizationAdmin', () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'admin' }),
-			findUserByEmail: vi.fn().mockResolvedValue({
+			findMemberByEmail: vi.fn().mockResolvedValue({
 				id: 3,
 				role: 'member',
 				authUserId: 'verified-target',
@@ -206,35 +206,11 @@ describe('addOrganizationAdmin', () => {
 		expect(repo.updateUserRole).toHaveBeenCalledWith(3, 'admin', 1, 'verified-target', 'member');
 	});
 
-	it('should fail when target user is registered but not a member of the organization', async () => {
-		const repo = createMockRepo({
-			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
-			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
-			findUserByEmail: vi.fn().mockResolvedValue({
-				id: 2,
-				role: null,
-				authUserId: 'verified-target',
-				authUserEmailVerified: true
-			})
-		});
-
-		const result = await addOrganizationAdmin(repo, {
-			organizationId: 1,
-			requestingUserId: 1,
-			targetUserEmail: 'other-org@example.com'
-		});
-
-		expect(result.success).toBe(false);
-		expect(result.error).toBe('このユーザーは組織のメンバーではありません');
-		expect(repo.findUserByEmail).toHaveBeenCalledWith('other-org@example.com', 1);
-		expect(repo.updateUserRole).not.toHaveBeenCalled();
-	});
-
 	it('should fail when updateUserRole returns empty (TOCTOU: user moved to another org)', async () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
-			findUserByEmail: vi.fn().mockResolvedValue({
+			findMemberByEmail: vi.fn().mockResolvedValue({
 				id: 2,
 				role: 'member',
 				authUserId: 'verified-target',
@@ -257,7 +233,7 @@ describe('addOrganizationAdmin', () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
-			findUserByEmail: vi.fn().mockResolvedValue({
+			findMemberByEmail: vi.fn().mockResolvedValue({
 				id: 1,
 				role: 'member',
 				authUserId: 'verified-target',
@@ -280,7 +256,7 @@ describe('addOrganizationAdmin', () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
-			findUserByEmail: vi.fn().mockResolvedValue({
+			findMemberByEmail: vi.fn().mockResolvedValue({
 				id: 2,
 				role: 'member',
 				authUserId: 'verified-target',

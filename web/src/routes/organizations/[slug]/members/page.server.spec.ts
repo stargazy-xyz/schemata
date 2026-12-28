@@ -4,7 +4,17 @@ import { getPlatformProxy } from 'wrangler';
 import { and, desc, eq } from 'drizzle-orm';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
 import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
-import { authUser, organization, organizationMember, user } from '#lib/server/db/schema.js';
+import {
+	authUser,
+	organization,
+	organizationInvitationAttempt,
+	organizationMember,
+	user
+} from '#lib/server/db/schema.js';
+import {
+	createOrganizationInvitation,
+	INVITATION_ATTEMPT_LIMIT
+} from '#lib/server/services/organization-invitation.js';
 import { actions, load } from './+page.server';
 
 type TestSession = { uid: string; email: string } | null;
@@ -265,6 +275,120 @@ describe('organization member management routes with local D1', () => {
 					})
 				)
 			).toMatchObject({ status: 400, data: { error: '有効なメールアドレスを入力してください' } });
+		});
+	});
+
+	describe('limiting attempts to add a member', () => {
+		const limitMessage =
+			'招待とメンバー追加は、失敗したものも含めて、組織ごと・利用者ごとに直近24時間で合わせて20回までです。時間をおいてからやり直してください';
+
+		type Org = Awaited<ReturnType<typeof createOrganization>>;
+
+		async function seedAttempts(organizationId: number, count: number, inviterAuthUserId?: string) {
+			for (let index = 0; index < count; index += 1) {
+				await db.insert(organizationInvitationAttempt).values({
+					organizationId,
+					inviterAuthUserId: inviterAuthUserId ?? nextLabel('other-inviter'),
+					createdAt: new Date()
+				});
+			}
+		}
+
+		async function countAttempts(organizationId: number) {
+			const rows = await db
+				.select()
+				.from(organizationInvitationAttempt)
+				.where(eq(organizationInvitationAttempt.organizationId, organizationId));
+			return rows.length;
+		}
+
+		function add(org: Org, email: string, role = 'member', session = org.owner.session) {
+			return actions.add(actionEvent(session, org.slug, { name: 'Added', email, role }));
+		}
+
+		const newEmail = () => `${nextLabel('added')}@example.test`;
+
+		it('rejects the 21st attempt with a message and adds no one', async () => {
+			const org = await createOrganization();
+			await seedAttempts(org.id, INVITATION_ATTEMPT_LIMIT - 1);
+			const last = newEmail();
+			const rejected = newEmail();
+
+			expect(await add(org, last)).toEqual({ success: true });
+			expect(await add(org, rejected)).toMatchObject({
+				status: 429,
+				data: { error: limitMessage }
+			});
+			expect(await countUsersByEmail(rejected)).toBe(0);
+			expect(await countAttempts(org.id)).toBe(INVITATION_ATTEMPT_LIMIT);
+		});
+
+		it.each(['registered', 'role-not-member'] as const)(
+			'counts an attempt that fails as %s',
+			async (failure) => {
+				const org = await createOrganization();
+				await seedAttempts(org.id, INVITATION_ATTEMPT_LIMIT - 1);
+
+				const failed =
+					failure === 'registered'
+						? await add(org, org.member.email)
+						: await add(org, newEmail(), 'admin');
+
+				expect(failed).toMatchObject({ status: failure === 'registered' ? 409 : 403 });
+				expect(await add(org, newEmail())).toMatchObject({ status: 429 });
+			}
+		);
+
+		it('answers the same way for every address once the limit is reached', async () => {
+			const org = await createOrganization();
+			await seedAttempts(org.id, INVITATION_ATTEMPT_LIMIT);
+
+			expect(await add(org, org.member.email)).toEqual(await add(org, newEmail()));
+		});
+
+		it('shares the count with invitations', async () => {
+			const org = await createOrganization();
+			await seedAttempts(org.id, INVITATION_ATTEMPT_LIMIT - 1);
+
+			await add(org, org.member.email);
+			const invitation = await createOrganizationInvitation(db, {
+				organizationId: org.id,
+				inviter: { id: org.owner.id, authUserId: org.owner.session.uid, role: 'owner' },
+				email: newEmail(),
+				role: 'member',
+				now: new Date()
+			});
+
+			expect(invitation).toEqual({ ok: false, reason: 'rate-limited' });
+		});
+
+		it('limits a user across organizations', async () => {
+			const org = await createOrganization();
+			const other = await createOrganization();
+			await seedAttempts(other.id, INVITATION_ATTEMPT_LIMIT, org.owner.session.uid);
+
+			expect(await add(org, newEmail())).toMatchObject({ status: 429 });
+			expect(await add(org, newEmail(), 'member', org.admin.session)).toEqual({ success: true });
+		});
+
+		it('does not count a request from someone who cannot manage members', async () => {
+			const org = await createOrganization();
+
+			await add(org, newEmail(), 'member', org.member.session);
+
+			expect(await countAttempts(org.id)).toBe(0);
+		});
+
+		it('does not exceed the limit with concurrent requests', async () => {
+			const org = await createOrganization();
+			await seedAttempts(org.id, INVITATION_ATTEMPT_LIMIT - 1);
+
+			const results = await Promise.all(
+				Array.from({ length: 5 }, async () => add(org, newEmail()))
+			);
+
+			expect(results.filter((result) => result && 'status' in result)).toHaveLength(4);
+			expect(await countAttempts(org.id)).toBe(INVITATION_ATTEMPT_LIMIT);
 		});
 	});
 

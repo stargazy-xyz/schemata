@@ -33,14 +33,14 @@ export interface OrganizationRepository {
 		userId: number,
 		organizationId: number
 	): Promise<{ id: number; role: string | null } | undefined>;
-	/** The user registered with the email, with the role held in the given organization (null if not a member). */
-	findUserByEmail(
-		email: string,
-		organizationId: number
+	/** A member of the organization registered with the email; null when the address is not a member. */
+	findMemberByEmail(
+		organizationId: number,
+		email: string
 	): Promise<
 		| {
 				id: number;
-				role: string | null;
+				role: string;
 				authUserId: string | null;
 				authUserEmailVerified: boolean | null;
 		  }
@@ -72,7 +72,7 @@ export function createOrganizationRepository(db: DbClient): OrganizationReposito
 			const member = await findMembershipByUserId(db, { userId, organizationId });
 			return member ? { id: member.id, role: member.role } : undefined;
 		},
-		async findUserByEmail(email: string, organizationId: number) {
+		async findMemberByEmail(organizationId: number, email: string) {
 			const normalizedEmail = email.trim().toLowerCase();
 			const [u] = await db
 				.select({
@@ -83,7 +83,7 @@ export function createOrganizationRepository(db: DbClient): OrganizationReposito
 				})
 				.from(user)
 				.leftJoin(authUser, eq(user.authUserId, authUser.id))
-				.leftJoin(
+				.innerJoin(
 					organizationMember,
 					and(
 						eq(organizationMember.userId, user.id),
@@ -276,19 +276,15 @@ export async function addOrganizationAdmin(
 		return { success: false, error: '組織管理者を追加する権限がありません' };
 	}
 
-	// Find target user by email
-	const targetUser = await repo.findUserByEmail(targetUserEmail, organizationId);
+	// Only members are looked up, so the answer does not tell whether an outside address is registered.
+	const targetUser = await repo.findMemberByEmail(organizationId, targetUserEmail);
 	if (!targetUser) {
-		return { success: false, error: '指定されたメールアドレスのユーザーが見つかりません' };
+		return { success: false, error: 'この組織に該当するメンバーが見つかりません' };
 	}
 
 	// Prevent self-role update (owner downgrading themselves to admin)
 	if (targetUser.id === requestingUserId) {
 		return { success: false, error: '自分自身のロールは変更できません' };
-	}
-	// Joining an organization needs the user's own acceptance of an invitation.
-	if (targetUser.role === null) {
-		return { success: false, error: 'このユーザーは組織のメンバーではありません' };
 	}
 	const requestingUserRole = requestingUser.role ?? '';
 	const targetUserRole = targetUser.role;

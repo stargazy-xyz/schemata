@@ -21,18 +21,11 @@
 		"test:e2e": "E2E_TELEMETRY_DISABLED=1 e2e run",
 		"gen": "wrangler types",
 		"db:generate": "drizzle-kit generate",
-		"db:migrate": "wrangler d1 migrations apply DB --local",
-		"storybook": "storybook dev -p 6006",
-		"build-storybook": "storybook build"
+		"db:migrate": "wrangler d1 migrations apply DB --local"
 	},
 	"devDependencies": {
-		"@chromatic-com/storybook": "^5.6.2",
 		"@e2e-dev/web": "0.17.2",
 		"@inlang/paraglide-js": "^3.5.1",
-		"@storybook/addon-a11y": "^11.1.0",
-		"@storybook/addon-docs": "^11.1.0",
-		"@storybook/addon-vitest": "^11.1.0",
-		"@storybook/sveltekit": "^11.1.0",
 		"@sveltejs/adapter-cloudflare": "^9.1.0",
 		"@sveltejs/kit": "^3.7.0",
 		"@sveltejs/ts-content-mapper": "^0.2.2",
@@ -51,7 +44,6 @@
 		"prettier": "^3.10.3",
 		"prettier-plugin-svelte": "^4.2.0",
 		"prettier-plugin-tailwindcss": "^0.8.1",
-		"storybook": "^11.1.0",
 		"svelte": "^5.63.0",
 		"svelte-check": "^4.8.2",
 		"tailwindcss": "^4.3.5",
