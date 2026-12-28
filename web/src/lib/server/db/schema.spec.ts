@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { getTableConfig } from 'drizzle-orm/sqlite-core';
-import { organization, project, task, user } from './schema';
+import { organization, project, user } from './schema';
 
 describe('D1 schema', () => {
-	it('defines the four application tables with integer primary keys', () => {
-		for (const table of [organization, user, project, task]) {
+	it('defines the three application tables with integer primary keys', () => {
+		for (const table of [organization, user, project]) {
 			const config = getTableConfig(table);
 			const id = config.columns.find((column) => column.name === 'id');
 
@@ -12,11 +12,10 @@ describe('D1 schema', () => {
 			expect(id?.getSQLType()).toBe('integer');
 		}
 
-		expect([organization, user, project, task].map((table) => getTableConfig(table).name)).toEqual([
+		expect([organization, user, project].map((table) => getTableConfig(table).name)).toEqual([
 			'organization',
 			'user',
-			'project',
-			'task'
+			'project'
 		]);
 	});
 

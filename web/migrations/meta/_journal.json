@@ -57,6 +57,13 @@
 			"when": 1798352599614,
 			"tag": "0007_robust_raza",
 			"breakpoints": true
+		},
+		{
+			"idx": 8,
+			"version": "6",
+			"when": 1798422324750,
+			"tag": "0008_glamorous_sister_grimm",
+			"breakpoints": true
 		}
 	]
 }

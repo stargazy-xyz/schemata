@@ -9,13 +9,7 @@
 		"browser": true,
 		"node": true
 	},
-	"ignorePatterns": [
-		".svelte-kit/**",
-		"build/**",
-		".wrangler/**",
-		"storybook-static/**",
-		"src/lib/paraglide/**"
-	],
+	"ignorePatterns": [".svelte-kit/**", "build/**", ".wrangler/**", "src/lib/paraglide/**"],
 	"rules": {
 		"no-undef": "off",
 		"no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
@@ -30,7 +24,7 @@
 	},
 	"overrides": [
 		{
-			"files": ["**/*.spec.ts", "**/*.test.ts", "**/*.stories.svelte", "**/*.stories.ts"],
+			"files": ["**/*.spec.ts", "**/*.test.ts"],
 			"rules": {
 				"typescript/unbound-method": "off",
 				"typescript/no-floating-promises": "off"

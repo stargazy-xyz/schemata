@@ -155,16 +155,6 @@ Drizzle のスナップショットはトリガを追跡しない。`drizzle-kit
 - 所有はユーザー単位。組織単位の共有カラムはない
 - `user_id` に通常インデックス `project_user_id_index` を持つ
 
-### `task`
-
-| カラム     | 型                      | 制約                  |
-| ---------- | ----------------------- | --------------------- |
-| `id`       | `integer AUTOINCREMENT` | PK                    |
-| `title`    | `text`                  | NOT NULL              |
-| `priority` | `integer`               | NOT NULL, DEFAULT `1` |
-
-SvelteKit テンプレート由来で、アプリコードから参照していない（[known-gaps.md](known-gaps.md)）。
-
 ## 外部キー
 
 | 参照元                 | 参照先            | ON DELETE / ON UPDATE |
@@ -197,6 +187,7 @@ SvelteKit テンプレート由来で、アプリコードから参照してい�
 - `0005_fast_clint_barton.sql`: `organization_invitation` テーブルと、承諾待ち招待の部分ユニークインデックス、宛先と状態のインデックスを作成
 - `0006_new_skrulls.sql`: `organization.slug` の UNIQUE を論理削除行を除く部分ユニークインデックスへ置き換え
 - `0007_robust_raza.sql`: `organization_invitation_attempt` テーブルと、組織別・招待者別の件数確認用インデックスを作成
+- `0008_glamorous_sister_grimm.sql`: `task` テーブルを削除
 - 生成: `pnpm run db:generate`（`drizzle-kit generate`）
 - ローカル適用: `pnpm run db:migrate`（`wrangler d1 migrations apply DB --local`）
 - スキーマを変更したら **同一コミットで** このドキュメントとマイグレーションを更新する（`.claude/rules/common/doc-sync.md`）
