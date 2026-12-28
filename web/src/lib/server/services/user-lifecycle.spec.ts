@@ -1,10 +1,17 @@
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
 import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
-import { authUser, organization, project, user } from '#lib/server/db/schema.js';
+import {
+	authUser,
+	organization,
+	organizationInvitation,
+	organizationMember,
+	project,
+	user
+} from '#lib/server/db/schema.js';
 import {
 	createPendingOrganizationCookie,
 	PENDING_ORGANIZATION_COOKIE_NAME
@@ -67,6 +74,22 @@ describe('business user lifecycle with local D1', () => {
 		});
 	}
 
+	async function addMembership(
+		userId: number,
+		organizationId: number,
+		role: 'owner' | 'admin' | 'member'
+	) {
+		await db.insert(organizationMember).values({ organizationId, userId, role });
+	}
+
+	async function liveMemberships(userId: number) {
+		return db
+			.select({ organizationId: organizationMember.organizationId, role: organizationMember.role })
+			.from(organizationMember)
+			.where(and(eq(organizationMember.userId, userId), isNull(organizationMember.deletedAt)))
+			.orderBy(asc(organizationMember.organizationId));
+	}
+
 	async function createOrganizationWithOwner(label: string) {
 		const [createdOrganization] = await db
 			.insert(organization)
@@ -81,11 +104,10 @@ describe('business user lifecycle with local D1', () => {
 				name: `${label} owner`,
 				email: ownerEmail,
 				userType: 'corporate',
-				role: 'owner',
-				organizationId: createdOrganization.id,
 				authUserId: ownerAuthId
 			})
 			.returning({ id: user.id });
+		await addMembership(owner.id, createdOrganization.id, 'owner');
 		return {
 			organizationId: createdOrganization.id,
 			slug: createdOrganization.slug,
@@ -329,30 +351,6 @@ describe('business user lifecycle with local D1', () => {
 	});
 
 	describe('email lookup', () => {
-		it('finds a stored email with different case and surrounding spaces', async () => {
-			const label = nextLabel('stored-upper');
-			const [memberOrganization] = await db
-				.insert(organization)
-				.values({ name: label, slug: label })
-				.returning({ id: organization.id });
-			const [storedUser] = await db
-				.insert(user)
-				.values({
-					name: 'Upper',
-					email: ` ${label.toUpperCase()}@EXAMPLE.TEST `,
-					userType: 'corporate',
-					organizationId: memberOrganization.id
-				})
-				.returning({ id: user.id });
-
-			const found = await createOrganizationRepository(db).findMemberByEmail(
-				memberOrganization.id,
-				`${label}@example.test`
-			);
-
-			expect(found?.id).toBe(storedUser.id);
-		});
-
 		it('reports a registered upper-case email on the signup page', async () => {
 			const label = nextLabel('signup-upper');
 			await db.insert(user).values({
@@ -388,8 +386,8 @@ describe('business user lifecycle with local D1', () => {
 			},
 			{
 				label: 'organization membership',
-				query: 'SELECT "id" FROM "user" WHERE "user"."organization_id" = ?',
-				index: 'user_organization_id_index'
+				query: 'SELECT "id" FROM "organization_member" WHERE "organization_member"."user_id" = ?',
+				index: 'organization_member_user_id_index'
 			},
 			{
 				label: 'project owner',
@@ -406,14 +404,64 @@ describe('business user lifecycle with local D1', () => {
 		});
 	});
 
+	describe('member removal', () => {
+		it('keeps the membership in another organization when removed from one', async () => {
+			const fixture = await createOrganizationWithOwner(nextLabel('remove-from'));
+			const other = await createOrganizationWithOwner(nextLabel('remove-keep'));
+			const memberAuthId = `${fixture.slug}-member-auth`;
+			const memberEmail = `${fixture.slug}-member@example.test`;
+			await createAuthUser(memberAuthId, memberEmail);
+			const [member] = await db
+				.insert(user)
+				.values({
+					name: 'Multi member',
+					email: memberEmail,
+					userType: 'corporate',
+					authUserId: memberAuthId
+				})
+				.returning({ id: user.id });
+			await addMembership(member.id, fixture.organizationId, 'member');
+			await addMembership(member.id, other.organizationId, 'admin');
+			const formData = new FormData();
+			formData.set('targetUserId', String(member.id));
+
+			const result = await memberActions.remove({
+				request: new Request(`https://example.test/organizations/${fixture.slug}/members`, {
+					method: 'POST',
+					body: formData
+				}),
+				params: { slug: fixture.slug },
+				locals: { session: fixture.ownerSession, db }
+			} as Parameters<typeof memberActions.remove>[0]);
+
+			expect(result).toMatchObject({ success: true });
+			expect(await liveMemberships(member.id)).toEqual([
+				{ organizationId: other.organizationId, role: 'admin' }
+			]);
+			const [keptUser] = await db.select().from(user).where(eq(user.id, member.id));
+			expect(keptUser?.deletedAt).toBeNull();
+		});
+	});
+
 	describe('organization deletion', () => {
-		it("soft-deletes the organization and its members' projects and leaves the members unaffiliated", async () => {
+		it('ends only that organization memberships and keeps projects and other memberships', async () => {
 			const fixture = await createOrganizationWithOwner(nextLabel('delete-organization'));
 			const other = await createOrganizationWithOwner(nextLabel('kept-organization'));
+			await addMembership(fixture.ownerId, other.organizationId, 'member');
 			await db.insert(project).values([
 				{ name: 'Owned project', userId: fixture.ownerId },
 				{ name: 'Other project', userId: other.ownerId }
 			]);
+			const [pendingInvitation] = await db
+				.insert(organizationInvitation)
+				.values({
+					organizationId: fixture.organizationId,
+					email: `${fixture.slug}-invitee@example.test`,
+					role: 'member',
+					invitedByUserId: fixture.ownerId,
+					expiresAt: new Date(Date.now() + 60_000)
+				})
+				.returning({ id: organizationInvitation.id });
 
 			const result = await deleteOrganization(createOrganizationRepository(db), {
 				organizationId: fixture.organizationId,
@@ -427,9 +475,25 @@ describe('business user lifecycle with local D1', () => {
 				.where(eq(organization.id, fixture.organizationId));
 			expect(deletedOrganization?.deletedAt).toBeInstanceOf(Date);
 			const [formerOwner] = await db.select().from(user).where(eq(user.id, fixture.ownerId));
-			const [otherOwner] = await db.select().from(user).where(eq(user.id, other.ownerId));
-			expect(formerOwner).toMatchObject({ organizationId: null, role: 'member', deletedAt: null });
-			expect(otherOwner).toMatchObject({ organizationId: other.organizationId, role: 'owner' });
+			expect(formerOwner?.deletedAt).toBeNull();
+			const endedMemberships = await db
+				.select({ deletedAt: organizationMember.deletedAt })
+				.from(organizationMember)
+				.where(eq(organizationMember.organizationId, fixture.organizationId));
+			expect(endedMemberships).toHaveLength(1);
+			expect(endedMemberships[0].deletedAt).toBeInstanceOf(Date);
+			// Memberships of the same user in other organizations remain.
+			expect(await liveMemberships(fixture.ownerId)).toEqual([
+				{ organizationId: other.organizationId, role: 'member' }
+			]);
+			expect(await liveMemberships(other.ownerId)).toEqual([
+				{ organizationId: other.organizationId, role: 'owner' }
+			]);
+			const [revokedInvitation] = await db
+				.select({ status: organizationInvitation.status })
+				.from(organizationInvitation)
+				.where(eq(organizationInvitation.id, pendingInvitation.id));
+			expect(revokedInvitation?.status).toBe('revoked');
 			const [ownedProject] = await db
 				.select()
 				.from(project)
@@ -438,11 +502,11 @@ describe('business user lifecycle with local D1', () => {
 				.select()
 				.from(project)
 				.where(eq(project.userId, other.ownerId));
-			expect(ownedProject?.deletedAt).toBeInstanceOf(Date);
+			expect(ownedProject?.deletedAt).toBeNull();
 			expect(otherProject?.deletedAt).toBeNull();
 		});
 
-		it('keeps projects when the organization update fails', async () => {
+		it('keeps memberships and projects when the organization update fails', async () => {
 			const fixture = await createOrganizationWithOwner(nextLabel('failed-delete'));
 			await db.insert(project).values({ name: 'Survivor', userId: fixture.ownerId });
 			const triggerName = `reject_organization_delete_${fixture.organizationId}`;
@@ -462,8 +526,9 @@ describe('business user lifecycle with local D1', () => {
 				await binding.prepare(`DROP TRIGGER ${triggerName}`).run();
 			}
 
-			const [stillOwner] = await db.select().from(user).where(eq(user.id, fixture.ownerId));
-			expect(stillOwner).toMatchObject({ organizationId: fixture.organizationId, role: 'owner' });
+			expect(await liveMemberships(fixture.ownerId)).toEqual([
+				{ organizationId: fixture.organizationId, role: 'owner' }
+			]);
 			const [survivor] = await db.select().from(project).where(eq(project.userId, fixture.ownerId));
 			expect(survivor?.deletedAt).toBeNull();
 		});
@@ -557,11 +622,10 @@ describe('business user lifecycle with local D1', () => {
 				.from(user)
 				.where(eq(user.authUserId, signup.authUserId));
 			expect(createdOrganization?.name).toBe('Account step organization');
-			expect(registered).toMatchObject({
-				organizationId: createdOrganization?.id,
-				role: 'owner',
-				userType: 'corporate'
-			});
+			expect(registered).toMatchObject({ userType: 'corporate' });
+			expect(await liveMemberships(registered.id)).toEqual([
+				{ organizationId: createdOrganization?.id, role: 'owner' }
+			]);
 			expect(deletedCookies).toContain(PENDING_ORGANIZATION_COOKIE_NAME);
 		});
 

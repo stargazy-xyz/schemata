@@ -24,14 +24,6 @@
 			</Alert>
 		{/if}
 
-		{#if data.affiliated && data.invitations.length > 0}
-			<Alert>
-				<AlertDescription>
-					既に組織に所属しているため、招待を承諾できません。辞退のみできます。
-				</AlertDescription>
-			</Alert>
-		{/if}
-
 		{#if data.invitations.length === 0}
 			<div
 				class="flex flex-col items-center justify-center rounded-xl border border-dashed border-border px-6 py-16 text-center"
@@ -60,6 +52,11 @@
 									有効期限
 									{formatJapanDate(invitation.expiresAt)}
 								</p>
+								{#if invitation.alreadyMember}
+									<p class="text-xs text-muted-foreground">
+										既にこの組織に所属しているため、承諾できません。辞退のみできます。
+									</p>
+								{/if}
 							</div>
 							<div class="flex gap-2">
 								<form method="POST" action="?/decline" use:enhance>
@@ -73,7 +70,7 @@
 										辞退
 									</Button>
 								</form>
-								{#if !data.affiliated}
+								{#if !invitation.alreadyMember}
 									<form method="POST" action="?/accept" use:enhance>
 										<input type="hidden" name="invitationId" value={invitation.id} />
 										<Button

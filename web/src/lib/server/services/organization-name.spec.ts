@@ -4,7 +4,7 @@ import { getPlatformProxy } from 'wrangler';
 import { eq } from 'drizzle-orm';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
 import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
-import { authUser, organization, user } from '#lib/server/db/schema.js';
+import { authUser, organization, organizationMember, user } from '#lib/server/db/schema.js';
 import {
 	createPendingOrganizationCookie,
 	PENDING_ORGANIZATION_COOKIE_NAME
@@ -12,7 +12,7 @@ import {
 import { actions as newOrganizationActions } from '../../../routes/organizations/new/+page.server';
 import { actions as signupOrganizationActions } from '../../../routes/signup/organization/+page.server';
 import { actions as signupAccountActions } from '../../../routes/signup/account/+page.server';
-import { actions as organizationActions } from '../../../routes/organizations/[id]/+page.server';
+import { actions as organizationActions } from '../../../routes/organizations/[slug]/members/+page.server';
 
 const testOnlySigningKey = 'test-only-signing-key-for-local-d1'.padEnd(48, '-');
 
@@ -259,15 +259,18 @@ describe('organization name length with local D1', () => {
 					.insert(organization)
 					.values({ name, slug: session.slug })
 					.returning({ id: organization.id });
-				await db
-					.update(user)
-					.set({ organizationId: saved.id, role: 'owner' })
+				const [owner] = await db
+					.select({ id: user.id })
+					.from(user)
 					.where(eq(user.authUserId, session.uid));
+				await db
+					.insert(organizationMember)
+					.values({ organizationId: saved.id, userId: owner.id, role: 'owner' });
 
 				await expect(
 					organizationActions.delete({
 						request: formRequest({}),
-						params: { id: String(saved.id) },
+						params: { slug: session.slug },
 						locals: { session, db }
 					} as unknown as Parameters<typeof organizationActions.delete>[0])
 				).rejects.toMatchObject({ status: 303 });

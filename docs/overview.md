@@ -9,7 +9,7 @@ DBML（Database Markup Language）をテキストと ER 図の双方向で編集
 | DBML Editor | `web/` | SvelteKit Web（Cloudflare Workers） | Cloudflare D1（プロジェクト単位）＋ ローカルファイル | Better Auth |
 | DBML Studio | `dbml-studio/` | SvelteKit + Tauri 2 デスクトップ | ローカルファイルのみ | なし（ローカル完結） |
 
-両アプリは **エディタ・ダイアグラムの中核ロジックを同一仕様** で持つ（実装はコピーで並存。詳細は [known-gaps.md](known-gaps.md)）。
+両アプリは **エディタ・ダイアグラムの中核ロジックを同一仕様** で持つ（実装は共有パッケージ `packages/dbml-editor` に1つだけ置く。詳細は [dbml-editor.md](dbml-editor.md)）。
 
 ## 機能一覧
 
@@ -41,6 +41,5 @@ DBML（Database Markup Language）をテキストと ER 図の双方向で編集
 
 ## 対象外（現状）
 
-- 組織単位でのプロジェクト共有・同時編集（共有は同じ組織のメンバー個人宛のみ）
-- 1ユーザーの複数組織所属
+- 組織単位でのプロジェクト共有・同時編集（共有は共通の組織に所属するメンバー個人宛のみ）
 - SQL などへのエクスポート（DBML テキストのみ）

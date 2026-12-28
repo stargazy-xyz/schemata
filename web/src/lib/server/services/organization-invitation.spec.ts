@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
 import {
@@ -9,6 +9,7 @@ import {
 	organization,
 	organizationInvitation,
 	organizationInvitationAttempt,
+	organizationMember,
 	user
 } from '#lib/server/db/schema.js';
 import { createOrganizationRepository, deleteOrganization } from './organization';
@@ -71,6 +72,23 @@ describe('organization invitations with local D1', () => {
 		return createdOrganization;
 	}
 
+	async function addMembership(
+		userId: number,
+		organizationId: number,
+		role: 'owner' | 'admin' | 'member'
+	) {
+		await db.insert(organizationMember).values({ organizationId, userId, role });
+	}
+
+	async function liveMemberships(userId: number) {
+		const rows = await db
+			.select({ organizationId: organizationMember.organizationId, role: organizationMember.role })
+			.from(organizationMember)
+			.where(and(eq(organizationMember.userId, userId), isNull(organizationMember.deletedAt)))
+			.orderBy(asc(organizationMember.organizationId));
+		return rows;
+	}
+
 	async function createUser(params: {
 		role?: 'owner' | 'admin' | 'member';
 		organizationId?: number | null;
@@ -93,11 +111,12 @@ describe('organization invitations with local D1', () => {
 				name: label,
 				email,
 				userType: params.organizationId ? 'corporate' : 'personal',
-				role: params.role ?? 'member',
-				organizationId: params.organizationId ?? null,
 				authUserId
 			})
 			.returning({ id: user.id });
+		if (params.organizationId) {
+			await addMembership(createdUser.id, params.organizationId, params.role ?? 'member');
+		}
 		const session: Session = { uid: authUserId, email, emailVerified: true };
 		return { id: createdUser.id, email, session };
 	}
@@ -169,14 +188,6 @@ describe('organization invitations with local D1', () => {
 			);
 	}
 
-	async function readUser(userId: number) {
-		const [savedUser] = await db
-			.select({ role: user.role, organizationId: user.organizationId })
-			.from(user)
-			.where(eq(user.id, userId));
-		return savedUser;
-	}
-
 	async function readInvitationStatus(invitationId: number) {
 		const [savedInvitation] = await db
 			.select({ status: organizationInvitation.status })
@@ -232,7 +243,7 @@ describe('organization invitations with local D1', () => {
 			expect(pending.expiresAt.getTime() - pending.createdAt.getTime()).toBeGreaterThanOrEqual(
 				INVITATION_LIFETIME_MS - 60_000
 			);
-			expect(await readUser(invitee.id)).toEqual({ role: 'member', organizationId: null });
+			expect(await liveMemberships(invitee.id)).toEqual([]);
 		});
 
 		it('lets an owner invite a user as an admin', async () => {
@@ -327,15 +338,13 @@ describe('organization invitations with local D1', () => {
 			expect(result).toMatchObject({ status: 401 });
 		});
 
-		it('rejects an unregistered email, an unverified user, and an affiliated user', async () => {
+		it('rejects an unregistered email, an unverified user, and a member of the organization', async () => {
 			const fixture = await createOrganizationWithManagers();
-			const otherOrganization = await createOrganizationWithManagers();
 			const unverifiedUser = await createUser({ emailVerified: false });
 
 			for (const email of [
 				'unregistered@example.test',
 				unverifiedUser.email,
-				otherOrganization.member.email,
 				fixture.member.email
 			]) {
 				const result = await invite({
@@ -365,6 +374,22 @@ describe('organization invitations with local D1', () => {
 
 			expect(result).toMatchObject({ status: 409 });
 			expect(await pendingInvitationsFor(fixture.organization.id, invitee.email)).toHaveLength(1);
+		});
+
+		it('lets a member of another organization be invited', async () => {
+			const fixture = await createOrganizationWithManagers();
+			const otherOrganization = await createOrganizationWithManagers();
+
+			const result = await invite({
+				slug: fixture.organization.slug,
+				inviter: fixture.owner.session,
+				email: otherOrganization.member.email
+			});
+
+			expect(result).toMatchObject({ success: true });
+			expect(
+				await pendingInvitationsFor(fixture.organization.id, otherOrganization.member.email)
+			).toHaveLength(1);
 		});
 
 		it('lets an expired invitation be sent again', async () => {
@@ -548,10 +573,7 @@ describe('organization invitations with local D1', () => {
 				requestingUserId: first.owner.id
 			});
 			const second = await createOrganization();
-			await db
-				.update(user)
-				.set({ organizationId: second.id, role: 'owner' })
-				.where(eq(user.id, first.owner.id));
+			await addMembership(first.owner.id, second.id, 'owner');
 
 			const result = await invite({
 				slug: second.slug,
@@ -752,9 +774,14 @@ describe('organization invitations with local D1', () => {
 			const page = await invitationLoad(invitationEvent({ session: invitee.session }));
 
 			expect(page).toMatchObject({
-				affiliated: false,
-				invitations: [{ organizationName: `${fixture.organization.slug} organization` }]
+				invitations: [
+					{
+						organizationName: `${fixture.organization.slug} organization`,
+						alreadyMember: false
+					}
+				]
 			});
+			expect(page).not.toHaveProperty('affiliated');
 			expect(page && 'invitations' in page ? page.invitations : []).toHaveLength(1);
 		});
 
@@ -777,10 +804,9 @@ describe('organization invitations with local D1', () => {
 				)
 			).rejects.toMatchObject({ status: 303, location: '/organizations' });
 
-			expect(await readUser(invitee.id)).toEqual({
-				role: 'admin',
-				organizationId: fixture.organization.id
-			});
+			expect(await liveMemberships(invitee.id)).toEqual([
+				{ organizationId: fixture.organization.id, role: 'admin' }
+			]);
 			expect(await readInvitationStatus(invitationId)).toBe('accepted');
 		});
 
@@ -801,7 +827,7 @@ describe('organization invitations with local D1', () => {
 			expect(
 				await invitationActions.decline(invitationEvent({ session: intruder.session, form }))
 			).toMatchObject({ status: 404 });
-			expect(await readUser(intruder.id)).toEqual({ role: 'member', organizationId: null });
+			expect(await liveMemberships(intruder.id)).toEqual([]);
 			expect(await readInvitationStatus(invitationId)).toBe('pending');
 		});
 
@@ -838,10 +864,10 @@ describe('organization invitations with local D1', () => {
 					)
 				).toMatchObject({ status: 404 });
 			}
-			expect(await readUser(invitee.id)).toEqual({ role: 'member', organizationId: null });
+			expect(await liveMemberships(invitee.id)).toEqual([]);
 		});
 
-		it('keeps the single affiliation when a user accepts a second invitation', async () => {
+		it('lets a user accept invitations from two organizations and keep both memberships', async () => {
 			const firstOrganization = await createOrganizationWithManagers();
 			const secondOrganization = await createOrganizationWithManagers();
 			const invitee = await createUser({});
@@ -853,7 +879,8 @@ describe('organization invitations with local D1', () => {
 			const secondInvitationId = await createPendingInvitation({
 				organizationId: secondOrganization.organization.id,
 				inviterId: secondOrganization.owner.id,
-				email: invitee.email
+				email: invitee.email,
+				role: 'admin'
 			});
 
 			expect(
@@ -863,46 +890,87 @@ describe('organization invitations with local D1', () => {
 					now: new Date()
 				})
 			).toMatchObject({ ok: true });
-			const secondAcceptance = await invitationActions.accept(
-				invitationEvent({
-					session: invitee.session,
-					form: { invitationId: String(secondInvitationId) }
-				})
-			);
+			await expect(
+				invitationActions.accept(
+					invitationEvent({
+						session: invitee.session,
+						form: { invitationId: String(secondInvitationId) }
+					})
+				)
+			).rejects.toMatchObject({ status: 303, location: '/organizations' });
 
-			expect(secondAcceptance).toMatchObject({ status: 409 });
-			expect(await readUser(invitee.id)).toEqual({
-				role: 'member',
-				organizationId: firstOrganization.organization.id
-			});
-			expect(await readInvitationStatus(secondInvitationId)).toBe('pending');
+			expect(await liveMemberships(invitee.id)).toEqual([
+				{ organizationId: firstOrganization.organization.id, role: 'member' },
+				{ organizationId: secondOrganization.organization.id, role: 'admin' }
+			]);
+			expect(await readInvitationStatus(firstInvitationId)).toBe('accepted');
+			expect(await readInvitationStatus(secondInvitationId)).toBe('accepted');
 		});
 
-		it('keeps the existing affiliation even when the acceptance precheck is bypassed', async () => {
-			const firstOrganization = await createOrganizationWithManagers();
-			const secondOrganization = await createOrganizationWithManagers();
+		it('lets a member of organization A be invited to organization B and accept it', async () => {
+			const organizationA = await createOrganizationWithManagers();
+			const organizationB = await createOrganizationWithManagers();
+
+			expect(
+				await invite({
+					slug: organizationB.organization.slug,
+					inviter: organizationB.owner.session,
+					email: organizationA.member.email
+				})
+			).toMatchObject({ success: true });
+			const [pending] = await pendingInvitationsFor(
+				organizationB.organization.id,
+				organizationA.member.email
+			);
+			const page = await invitationLoad(invitationEvent({ session: organizationA.member.session }));
+			expect(page).toMatchObject({ invitations: [{ id: pending.id, alreadyMember: false }] });
+
+			await expect(
+				invitationActions.accept(
+					invitationEvent({
+						session: organizationA.member.session,
+						form: { invitationId: String(pending.id) }
+					})
+				)
+			).rejects.toMatchObject({ status: 303 });
+
+			expect(await liveMemberships(organizationA.member.id)).toEqual([
+				{ organizationId: organizationA.organization.id, role: 'member' },
+				{ organizationId: organizationB.organization.id, role: 'member' }
+			]);
+		});
+
+		it('rejects accepting an invitation to an organization the user already belongs to', async () => {
+			const fixture = await createOrganizationWithManagers();
 			const invitee = await createUser({});
 			const invitationId = await createPendingInvitation({
-				organizationId: secondOrganization.organization.id,
-				inviterId: secondOrganization.owner.id,
+				organizationId: fixture.organization.id,
+				inviterId: fixture.owner.id,
 				email: invitee.email
 			});
-			await db
-				.update(user)
-				.set({ organizationId: firstOrganization.organization.id })
-				.where(eq(user.id, invitee.id));
+			// The membership appears after the invitation was issued, e.g. through another path.
+			await addMembership(invitee.id, fixture.organization.id, 'member');
 
-			const result = await acceptOrganizationInvitation(db, {
-				authUserId: invitee.session.uid,
-				invitationId,
-				now: new Date()
-			});
-
-			expect(result.ok).toBe(false);
-			expect(await readUser(invitee.id)).toEqual({
-				role: 'member',
-				organizationId: firstOrganization.organization.id
-			});
+			const page = await invitationLoad(invitationEvent({ session: invitee.session }));
+			expect(page).toMatchObject({ invitations: [{ id: invitationId, alreadyMember: true }] });
+			expect(
+				await invitationActions.accept(
+					invitationEvent({
+						session: invitee.session,
+						form: { invitationId: String(invitationId) }
+					})
+				)
+			).toMatchObject({ status: 409 });
+			expect(
+				await acceptOrganizationInvitation(db, {
+					authUserId: invitee.session.uid,
+					invitationId,
+					now: new Date()
+				})
+			).toEqual({ ok: false, reason: 'already-affiliated' });
+			expect(await liveMemberships(invitee.id)).toEqual([
+				{ organizationId: fixture.organization.id, role: 'member' }
+			]);
 			expect(await readInvitationStatus(invitationId)).toBe('pending');
 		});
 
@@ -925,7 +993,10 @@ describe('organization invitations with local D1', () => {
 				inviterId: fixture.admin.id,
 				email: memberInvitee.email
 			});
-			await db.update(user).set({ role: 'admin' }).where(eq(user.id, fixture.owner.id));
+			await db
+				.update(organizationMember)
+				.set({ role: 'admin' })
+				.where(eq(organizationMember.userId, fixture.owner.id));
 			await db.update(user).set({ deletedAt: new Date() }).where(eq(user.id, fixture.admin.id));
 
 			for (const [invitee, invitationId] of [
@@ -942,7 +1013,7 @@ describe('organization invitations with local D1', () => {
 						})
 					)
 				).toMatchObject({ status: 404 });
-				expect(await readUser(invitee.id)).toEqual({ role: 'member', organizationId: null });
+				expect(await liveMemberships(invitee.id)).toEqual([]);
 			}
 			const managerPage = await organizationInvitationLoad(
 				organizationInvitationEvent({
@@ -973,7 +1044,7 @@ describe('organization invitations with local D1', () => {
 
 			expect(result).toMatchObject({ success: true });
 			expect(await readInvitationStatus(invitationId)).toBe('declined');
-			expect(await readUser(invitee.id)).toEqual({ role: 'member', organizationId: null });
+			expect(await liveMemberships(invitee.id)).toEqual([]);
 		});
 
 		it('revokes pending invitations when the organization is deleted', async () => {
@@ -998,7 +1069,7 @@ describe('organization invitations with local D1', () => {
 					now: new Date()
 				})
 			).toMatchObject({ ok: false });
-			expect(await readUser(invitee.id)).toEqual({ role: 'member', organizationId: null });
+			expect(await liveMemberships(invitee.id)).toEqual([]);
 		});
 	});
 });

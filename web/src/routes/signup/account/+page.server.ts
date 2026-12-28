@@ -136,8 +136,6 @@ export const actions: Actions = {
 					name: name.trim(),
 					email: email,
 					userType,
-					role: 'member',
-					organizationId: null,
 					authUserId: session.uid
 				});
 			}

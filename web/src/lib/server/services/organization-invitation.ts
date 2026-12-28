@@ -7,10 +7,14 @@ import {
 	organization,
 	organizationInvitation,
 	organizationInvitationAttempt,
+	organizationMember,
 	user
 } from '#lib/server/db/schema.js';
 import type { DbClient } from '#lib/server/db/index.js';
-import { isDuplicatePendingInvitationError } from './unique-constraint-errors';
+import {
+	isDuplicateOrganizationMemberError,
+	isDuplicatePendingInvitationError
+} from './unique-constraint-errors';
 
 export const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 /**
@@ -36,6 +40,8 @@ export type InvitationCreationResult =
 
 export type InvitationAcceptanceResult =
 	{ ok: true } | { ok: false; reason: 'not-found' | 'already-affiliated' };
+// `already-affiliated` means the user already belongs to the invited organization; belonging to
+// other organizations never blocks an invitation.
 
 /**
  * Record one invitation or member addition attempt, or return false when the organization or the inviter has none left.
@@ -85,7 +91,7 @@ export async function reserveInvitationAttempt(
 }
 
 /**
- * Create a pending invitation for a registered, verified, unaffiliated user.
+ * Create a pending invitation for a registered, verified user who is not yet a member of the organization.
  * The caller must already have confirmed that the inviter is an active member of the organization.
  * Every call uses up one rate-limited attempt, whether or not an invitation results.
  */
@@ -113,7 +119,7 @@ export async function createOrganizationInvitation(
 	const email = params.email.trim().toLowerCase();
 	const [invitee] = await db
 		.select({
-			organizationId: user.organizationId,
+			id: user.id,
 			authUserId: user.authUserId,
 			emailVerified: authUser.emailVerified
 		})
@@ -126,7 +132,18 @@ export async function createOrganizationInvitation(
 	if (!invitee.authUserId || !invitee.emailVerified) {
 		return { ok: false, reason: 'email-unverified' };
 	}
-	if (invitee.organizationId !== null) return { ok: false, reason: 'already-affiliated' };
+	const [existingMember] = await db
+		.select({ id: organizationMember.id })
+		.from(organizationMember)
+		.where(
+			and(
+				eq(organizationMember.organizationId, params.organizationId),
+				eq(organizationMember.userId, invitee.id),
+				isNull(organizationMember.deletedAt)
+			)
+		)
+		.limit(1);
+	if (existingMember) return { ok: false, reason: 'already-affiliated' };
 
 	try {
 		const [, insertedInvitations] = await db.batch([
@@ -212,7 +229,6 @@ async function findInvitee(db: DbClient, authUserId: string) {
 		.select({
 			id: user.id,
 			email: sql<string>`${normalizedUserEmail}`,
-			organizationId: user.organizationId,
 			emailVerified: authUser.emailVerified
 		})
 		.from(user)
@@ -235,19 +251,21 @@ function respondableInvitationCondition(now: Date) {
  * The role rule mirrors `canInviteWithRole` in `#lib/members.js`; change both together.
  */
 function inviterStillAuthorizedCondition(db: DbClient) {
-	const currentInviter = alias(user, 'current_inviter');
+	const inviterMembership = alias(organizationMember, 'inviter_membership');
 	return exists(
 		db
-			.select({ id: currentInviter.id })
-			.from(currentInviter)
+			.select({ id: inviterMembership.id })
+			.from(inviterMembership)
+			.innerJoin(user, eq(inviterMembership.userId, user.id))
 			.where(
 				and(
-					eq(currentInviter.id, organizationInvitation.invitedByUserId),
-					eq(currentInviter.organizationId, organizationInvitation.organizationId),
-					isNull(currentInviter.deletedAt),
+					eq(inviterMembership.userId, organizationInvitation.invitedByUserId),
+					eq(inviterMembership.organizationId, organizationInvitation.organizationId),
+					isNull(inviterMembership.deletedAt),
+					isNull(user.deletedAt),
 					or(
-						eq(currentInviter.role, 'owner'),
-						and(eq(currentInviter.role, 'admin'), eq(organizationInvitation.role, 'member'))
+						eq(inviterMembership.role, 'owner'),
+						and(eq(inviterMembership.role, 'admin'), eq(organizationInvitation.role, 'member'))
 					)
 				)
 			)
@@ -259,7 +277,7 @@ export async function listPendingInvitationsForAuthUser(
 	params: { authUserId: string; now: Date }
 ) {
 	const invitee = await findInvitee(db, params.authUserId);
-	if (!invitee) return { affiliated: false, invitations: [] };
+	if (!invitee) return { invitations: [] };
 
 	const inviter = alias(user, 'inviter');
 	const invitations = await db
@@ -268,7 +286,20 @@ export async function listPendingInvitationsForAuthUser(
 			role: organizationInvitation.role,
 			expiresAt: organizationInvitation.expiresAt,
 			organizationName: organization.name,
-			invitedByName: inviter.name
+			invitedByName: inviter.name,
+			// Already a member of the invited organization: it can only be declined.
+			alreadyMember: sql<number>`${exists(
+				db
+					.select({ id: organizationMember.id })
+					.from(organizationMember)
+					.where(
+						and(
+							eq(organizationMember.organizationId, organizationInvitation.organizationId),
+							eq(organizationMember.userId, invitee.id),
+							isNull(organizationMember.deletedAt)
+						)
+					)
+			)}`.mapWith(Boolean)
 		})
 		.from(organizationInvitation)
 		.innerJoin(organization, eq(organizationInvitation.organizationId, organization.id))
@@ -283,12 +314,13 @@ export async function listPendingInvitationsForAuthUser(
 		)
 		.orderBy(asc(organizationInvitation.createdAt), asc(organizationInvitation.id));
 
-	return { affiliated: invitee.organizationId !== null, invitations };
+	return { invitations };
 }
 
 /**
- * Join the invited organization. The user update re-checks every condition in one statement so a
- * concurrent acceptance, revocation, or organization deletion cannot break the single affiliation.
+ * Join the invited organization. The membership insert re-checks every condition in one statement
+ * so a concurrent acceptance, revocation, or organization deletion cannot admit the user wrongly;
+ * the unique index on live memberships rejects a second membership in the same organization.
  */
 export async function acceptOrganizationInvitation(
 	db: DbClient,
@@ -309,7 +341,10 @@ export async function acceptOrganizationInvitation(
 			)
 	);
 	const [invitation] = await db
-		.select({ id: organizationInvitation.id })
+		.select({
+			id: organizationInvitation.id,
+			organizationId: organizationInvitation.organizationId
+		})
 		.from(organizationInvitation)
 		.where(
 			and(
@@ -321,7 +356,18 @@ export async function acceptOrganizationInvitation(
 			)
 		);
 	if (!invitation) return { ok: false, reason: 'not-found' };
-	if (invitee.organizationId !== null) return { ok: false, reason: 'already-affiliated' };
+
+	const [existingMember] = await db
+		.select({ id: organizationMember.id })
+		.from(organizationMember)
+		.where(
+			and(
+				eq(organizationMember.organizationId, invitation.organizationId),
+				eq(organizationMember.userId, invitee.id),
+				isNull(organizationMember.deletedAt)
+			)
+		);
+	if (existingMember) return { ok: false, reason: 'already-affiliated' };
 
 	const invitationColumn = (
 		column: typeof organizationInvitation.organizationId | typeof organizationInvitation.role
@@ -331,67 +377,88 @@ export async function acceptOrganizationInvitation(
 			.from(organizationInvitation)
 			.where(eq(organizationInvitation.id, params.invitationId))})`;
 
-	const [joinedUsers] = await db.batch([
-		db
-			.update(user)
-			.set({
-				organizationId: invitationColumn(organizationInvitation.organizationId),
-				role: invitationColumn(organizationInvitation.role)
-			})
-			.where(
-				and(
-					eq(user.authUserId, params.authUserId),
-					isNull(user.deletedAt),
-					isNull(user.organizationId),
-					exists(
-						db
-							.select({ id: authUser.id })
-							.from(authUser)
-							.where(and(eq(authUser.id, params.authUserId), eq(authUser.emailVerified, true)))
-					),
-					exists(
-						db
-							.select({ id: organizationInvitation.id })
-							.from(organizationInvitation)
-							.where(
-								and(
-									eq(organizationInvitation.id, params.invitationId),
-									eq(organizationInvitation.email, normalizedUserEmail),
-									respondableInvitationCondition(params.now),
-									liveOrganizationCondition,
-									inviterStillAuthorizedCondition(db)
+	try {
+		const [joinedMembers] = await db.batch([
+			db
+				.insert(organizationMember)
+				.select(
+					db
+						.select({
+							id: sql<number | null>`null`.as('id'),
+							organizationId:
+								sql<number>`${invitationColumn(organizationInvitation.organizationId)}`.as(
+									'organizationId'
+								),
+							userId: user.id,
+							role: sql<string>`${invitationColumn(organizationInvitation.role)}`.as('role'),
+							createdAt: sql<number>`(unixepoch() * 1000)`.as('createdAt'),
+							deletedAt: sql<Date | null>`null`.as('deletedAt')
+						})
+						.from(user)
+						.where(
+							and(
+								eq(user.authUserId, params.authUserId),
+								isNull(user.deletedAt),
+								exists(
+									db
+										.select({ id: authUser.id })
+										.from(authUser)
+										.where(
+											and(eq(authUser.id, params.authUserId), eq(authUser.emailVerified, true))
+										)
+								),
+								exists(
+									db
+										.select({ id: organizationInvitation.id })
+										.from(organizationInvitation)
+										.where(
+											and(
+												eq(organizationInvitation.id, params.invitationId),
+												eq(organizationInvitation.email, normalizedUserEmail),
+												respondableInvitationCondition(params.now),
+												liveOrganizationCondition,
+												inviterStillAuthorizedCondition(db)
+											)
+										)
 								)
 							)
-					)
+						)
 				)
-			)
-			.returning({ id: user.id }),
-		// Runs after the user update and only marks the invitation when that update joined the user.
-		db
-			.update(organizationInvitation)
-			.set({ status: 'accepted', respondedAt: params.now })
-			.where(
-				and(
-					eq(organizationInvitation.id, params.invitationId),
-					eq(organizationInvitation.status, 'pending'),
-					exists(
-						db
-							.select({ id: user.id })
-							.from(user)
-							.where(
-								and(
-									eq(user.authUserId, params.authUserId),
-									isNull(user.deletedAt),
-									eq(user.organizationId, organizationInvitation.organizationId),
-									eq(normalizedUserEmail, organizationInvitation.email)
+				.returning({ id: organizationMember.id }),
+			// Runs after the membership insert and only marks the invitation when that insert joined the user.
+			db
+				.update(organizationInvitation)
+				.set({ status: 'accepted', respondedAt: params.now })
+				.where(
+					and(
+						eq(organizationInvitation.id, params.invitationId),
+						eq(organizationInvitation.status, 'pending'),
+						exists(
+							db
+								.select({ id: organizationMember.id })
+								.from(organizationMember)
+								.innerJoin(user, eq(organizationMember.userId, user.id))
+								.where(
+									and(
+										eq(organizationMember.organizationId, organizationInvitation.organizationId),
+										isNull(organizationMember.deletedAt),
+										eq(user.authUserId, params.authUserId),
+										isNull(user.deletedAt),
+										eq(normalizedUserEmail, organizationInvitation.email)
+									)
 								)
-							)
+						)
 					)
 				)
-			)
-	]);
+		]);
 
-	return joinedUsers.length > 0 ? { ok: true } : { ok: false, reason: 'not-found' };
+		return joinedMembers.length > 0 ? { ok: true } : { ok: false, reason: 'not-found' };
+	} catch (error) {
+		// A concurrent acceptance already created this membership; the batch left nothing changed.
+		if (isDuplicateOrganizationMemberError(error))
+			return { ok: false, reason: 'already-affiliated' };
+		throw error;
+	}
 }
 
 export async function declineOrganizationInvitation(

@@ -19,6 +19,7 @@ import {
 	authVerification
 } from '#lib/server/db/schema.js';
 import type { AuthEnvironment } from './auth-environment';
+import { encryptedIdToken } from './encrypted-id-token';
 import { getDatabaseBinding, getRuntimeEnvironment } from './runtime-environment';
 import { acquireAuthEmailLock, findMagicLinkEmail, releaseAuthEmailLock } from './auth-email-lock';
 import {
@@ -358,6 +359,8 @@ export function createAuth(event: RequestEvent) {
 				: {})
 		},
 		plugins: [
+			// encryptOAuthTokens は ID トークンを暗号化しないので、ここで暗号化する。
+			encryptedIdToken(),
 			magicLink({
 				storeToken: 'hashed',
 				async sendMagicLink({ email, url }) {

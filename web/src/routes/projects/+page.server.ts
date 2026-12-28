@@ -60,5 +60,44 @@ export const actions: Actions = {
 			.returning({ id: project.id });
 
 		throw redirect(303, `/projects/${inserted.id}`);
+	},
+
+	delete: async ({ request, locals }) => {
+		const session = locals.session;
+		if (!session?.uid) {
+			return fail(401, { error: '認証が必要です' });
+		}
+
+		const [currentUser] = await locals.db
+			.select({ id: user.id })
+			.from(user)
+			.where(and(eq(user.authUserId, session.uid), isNull(user.deletedAt)));
+		if (!currentUser) {
+			return fail(401, { error: 'ユーザーが見つかりません' });
+		}
+
+		const data = await request.formData();
+		const projectId = Number(data.get('projectId'));
+		if (!Number.isInteger(projectId) || projectId <= 0) {
+			return fail(400, { error: '無効なプロジェクトIDです' });
+		}
+
+		// 所有者一致と未削除を更新条件に含め、確認と更新の間の競合を防ぐ
+		const deleted = await locals.db
+			.update(project)
+			.set({ deletedAt: new Date() })
+			.where(
+				and(
+					eq(project.id, projectId),
+					eq(project.userId, currentUser.id),
+					isNull(project.deletedAt)
+				)
+			)
+			.returning({ id: project.id });
+		if (deleted.length === 0) {
+			return fail(404, { error: 'プロジェクトが見つかりません' });
+		}
+
+		return { deleted: true };
 	}
 };

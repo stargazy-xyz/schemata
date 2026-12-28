@@ -20,9 +20,11 @@
 
 認証失敗のcallbackは `/login` に遷移する。期限切れ・使用済みリンク、OAuth失敗、連携失敗は、エラーコードを表示せず固定メッセージで案内する。
 
+プロバイダーの access / refresh token は `account.encryptOAuthTokens: true` で暗号化して保存する（`BETTER_AUTH_SECRET` が鍵）。`account.idToken`（IdP の利用者識別子・メールアドレス・氏名を含む JWT）は better-auth の `account.encryptOAuthTokens` の対象外のため、DB アダプタ（`web/src/lib/server/encrypted-id-token.ts`）が同じ鍵と方式で書き込み時に暗号化し、読み出し時に復号する（`/api/auth/get-access-token` と `/api/auth/account-info` は平文を使う）。復号できない値は無いものとして扱い、次のサインインで書き直す。平文で保存されている行はそのまま読め、同じ IdP で次にサインインしたときに暗号化される。平文で保存されている access / refresh / ID トークンは、`web/scripts/encrypt-oauth-tokens.ts`（既定は件数の表示だけ。実行手順はファイル先頭）でまとめて暗号化できる。
+
 ## セッションと業務ユーザー
 
-Better Auth が発行する HTTP-only Cookie を `hooks.server.ts` で検証し、Better Auth user と session を `locals` に設定する。`BETTER_AUTH_SECRET` または `BETTER_AUTH_URL` が未設定の場合と、session の取得に失敗した場合は未ログインとして扱う。認可は業務 `user.auth_user_id` と Better Auth user ID の一致で判定する。メールアドレスだけで業務データへのアクセスを許可しない。
+Better Auth が発行する HTTP-only Cookie を `hooks.server.ts` で検証し、Better Auth user と session を `locals` に設定する。`BETTER_AUTH_SECRET` または `BETTER_AUTH_URL` が未設定の場合と、session の取得に失敗した場合は未ログインとして扱う。session の取得で延長や削除のために発行される Cookie は、ページとアクションの応答にも反映する。認可は業務 `user.auth_user_id` と Better Auth user ID の一致で判定する。メールアドレスだけで業務データへのアクセスを許可しない。
 
 組織メンバー管理で追加された業務ユーザーは、認証 user ID が未設定のまま `member` として作成する。登録メールアドレスに送信した magic link の検証が成功した場合だけ、未リンクの業務ユーザーと Better Auth user を初回のみ原子的に紐付ける。OAuth ログイン、検証状態だけの確認、別アカウント、既にリンク済みの行、削除済みの行からは紐付けない。管理者・オーナー権限はメール確認後に付与する。紐付け後の認可は Better Auth user ID のみで行う。
 
@@ -54,7 +56,7 @@ magic link の検証が成功すると、そのメールアドレスの Better A
 - 業務ユーザーと未紐付けで、session の email が未確認（その email 宛ての magic link を案内する。登録の有無は調べない）
 - 業務ユーザーと未紐付けで、確認済みの session の email が未リンクの業務ユーザーと一致する（同じ文言で magic link を案内する）
 
-`/login` の `returnTo` は `/` で始まり `//` で始まらない相対パスだけを許可する。空、不正、プロトコル相対 URL、外部オリジンの場合、ログイン済みの遷移では `/projects`、ログイン画面からのログイン後の遷移先では `/signup` を使う。使用時は `pathname + search + hash` のみを使う。
+`/login` の `returnTo` は `/` で始まり `//` で始まらない相対パスだけを許可する。正規化した後のパスが `//` で始まる場合も許可しない。空、不正、プロトコル相対 URL、外部オリジンの場合、ログイン済みの遷移では `/projects`、ログイン画面からのログイン後の遷移先では `/signup` を使う。使用時は `pathname + search + hash` のみを使う。
 
 ## サインアップフロー
 

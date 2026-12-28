@@ -4,7 +4,14 @@ import { getPlatformProxy } from 'wrangler';
 import { eq } from 'drizzle-orm';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
 import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
-import { authUser, organization, project, projectShare, user } from '#lib/server/db/schema.js';
+import {
+	authUser,
+	organization,
+	organizationMember,
+	project,
+	projectShare,
+	user
+} from '#lib/server/db/schema.js';
 import { listProjectsSharedWith } from '#lib/server/services/project-access.js';
 import { actions, load } from './+page.server';
 
@@ -55,12 +62,15 @@ describe('project editor load and save with local D1', () => {
 				name: params.label,
 				email,
 				userType: 'corporate',
-				role: params.role,
-				organizationId: params.organizationId,
 				authUserId,
 				deletedAt: params.deletedAt
 			})
 			.returning({ id: user.id });
+		await db.insert(organizationMember).values({
+			organizationId: params.organizationId,
+			userId: created.id,
+			role: params.role
+		});
 		return { id: created.id, session: { uid: authUserId, email } };
 	}
 
@@ -96,7 +106,9 @@ describe('project editor load and save with local D1', () => {
 			.values({
 				name: `${label} project`,
 				dbmlContent: 'Table original {}',
-				userId: projectOwner.id
+				userId: projectOwner.id,
+				// saveEvent の既定の版と一致させる。
+				updatedAt: new Date(0)
 			})
 			.returning({ id: project.id });
 		return {
@@ -117,10 +129,12 @@ describe('project editor load and save with local D1', () => {
 	function saveEvent(
 		session: TestSession,
 		projectId: string,
-		dbmlContent: string | null = 'Table saved {}'
+		dbmlContent: string | null = 'Table saved {}',
+		version: number | null = 0
 	): SaveEvent {
 		const formData = new FormData();
 		if (dbmlContent !== null) formData.set('dbmlContent', dbmlContent);
+		if (version !== null) formData.set('version', String(version));
 		// save アクションはこのイベントスタブの request、params、locals だけを読む。
 		return {
 			request: new Request(`https://example.test/projects/${projectId}?/save`, {
@@ -149,6 +163,18 @@ describe('project editor load and save with local D1', () => {
 			expect(result).toMatchObject({
 				project: { id: fixture.projectId, dbmlContent: 'Table original {}' }
 			});
+		});
+
+		it('keeps returning the project to its owner after the organization membership ends', async () => {
+			const fixture = await createFixture('load-membership-ended');
+			await db
+				.update(organizationMember)
+				.set({ deletedAt: new Date() })
+				.where(eq(organizationMember.userId, fixture.projectOwner.id));
+
+			const result = await load(loadEvent(fixture.projectOwner.session, String(fixture.projectId)));
+
+			expect(result).toMatchObject({ project: { id: fixture.projectId } });
 		});
 
 		it('redirects a member of the same organization who does not own the project', async () => {
@@ -241,24 +267,39 @@ describe('project editor load and save with local D1', () => {
 	describe('save', () => {
 		it('saves the content for the project owner', async () => {
 			const fixture = await createFixture('save-owner');
+			const validDbml = 'Table updated { id integer }';
 
 			const result = await actions.save(
-				saveEvent(fixture.projectOwner.session, String(fixture.projectId), 'Table updated {}')
+				saveEvent(fixture.projectOwner.session, String(fixture.projectId), validDbml)
 			);
 
-			expect(result).toEqual({ success: true });
-			expect(await storedContent(fixture.projectId)).toBe('Table updated {}');
+			expect(result).toEqual({ success: true, version: expect.any(Number) });
+			expect(await storedContent(fixture.projectId)).toBe(validDbml);
 		});
 
-		it('saves content that is not valid DBML because the server does not validate it', async () => {
+		it('rejects content that is not valid DBML and keeps the stored content', async () => {
 			const fixture = await createFixture('save-invalid-dbml');
 
 			const result = await actions.save(
 				saveEvent(fixture.projectOwner.session, String(fixture.projectId), 'Table {')
 			);
 
-			expect(result).toEqual({ success: true });
-			expect(await storedContent(fixture.projectId)).toBe('Table {');
+			expect(result).toMatchObject({
+				status: 400,
+				data: { error: expect.stringContaining('DBMLが不正です') }
+			});
+			expect(await storedContent(fixture.projectId)).toBe('Table original {}');
+		});
+
+		it.each(['', '  \n\t'])('rejects empty content %j', async (content) => {
+			const fixture = await createFixture('save-empty-dbml');
+
+			const result = await actions.save(
+				saveEvent(fixture.projectOwner.session, String(fixture.projectId), content)
+			);
+
+			expect(result).toMatchObject({ status: 400 });
+			expect(await storedContent(fixture.projectId)).toBe('Table original {}');
 		});
 
 		it('rejects a member of the same organization who does not own the project', async () => {
@@ -362,6 +403,57 @@ describe('project editor load and save with local D1', () => {
 			expect(missingResult).toMatchObject({ status: 403 });
 			expect(await storedContent(fixture.projectId)).toBe('Table original {}');
 		});
+
+		it('rejects a save based on an older version and keeps the newer content', async () => {
+			const fixture = await createFixture('save-conflict');
+			const id = String(fixture.projectId);
+			await actions.save(saveEvent(fixture.projectOwner.session, id, 'Table newer { id integer }'));
+
+			const result = await actions.save(
+				saveEvent(fixture.projectOwner.session, id, 'Table older { id integer }')
+			);
+
+			expect(result).toMatchObject({ status: 409 });
+			expect(await storedContent(fixture.projectId)).toBe('Table newer { id integer }');
+		});
+
+		it('accepts the next save that is based on the returned version', async () => {
+			const fixture = await createFixture('save-next');
+			const id = String(fixture.projectId);
+			const first = (await actions.save(
+				saveEvent(fixture.projectOwner.session, id, 'Table first { id integer }')
+			)) as { version: number };
+
+			const second = await actions.save(
+				saveEvent(fixture.projectOwner.session, id, 'Table second { id integer }', first.version)
+			);
+
+			expect(second).toEqual({ success: true, version: expect.any(Number) });
+			expect(await storedContent(fixture.projectId)).toBe('Table second { id integer }');
+		});
+
+		it('treats a retry of an already stored content as saved', async () => {
+			const fixture = await createFixture('save-retry');
+			const id = String(fixture.projectId);
+			await actions.save(saveEvent(fixture.projectOwner.session, id, 'Table same { id integer }'));
+
+			const result = await actions.save(
+				saveEvent(fixture.projectOwner.session, id, 'Table same { id integer }')
+			);
+
+			expect(result).toEqual({ success: true, version: expect.any(Number) });
+		});
+
+		it('rejects a request without a version', async () => {
+			const fixture = await createFixture('save-missing-version');
+
+			const result = await actions.save(
+				saveEvent(fixture.projectOwner.session, String(fixture.projectId), 'Table x {}', null)
+			);
+
+			expect(result).toMatchObject({ status: 400 });
+			expect(await storedContent(fixture.projectId)).toBe('Table original {}');
+		});
 	});
 
 	describe('sharing with a member', () => {
@@ -427,11 +519,11 @@ describe('project editor load and save with local D1', () => {
 				saveEvent(
 					fixture.sameOrganizationMember.session,
 					String(fixture.projectId),
-					'Table shared {}'
+					'Table shared { id integer }'
 				)
 			);
-			expect(saved).toEqual({ success: true });
-			expect(await storedContent(fixture.projectId)).toBe('Table shared {}');
+			expect(saved).toMatchObject({ success: true });
+			expect(await storedContent(fixture.projectId)).toBe('Table shared { id integer }');
 
 			const rows = await db
 				.select()
@@ -506,6 +598,25 @@ describe('project editor load and save with local D1', () => {
 			expect(unknown).toEqual(outside);
 		});
 
+		it('shares through any organization both users belong to', async () => {
+			const fixture = await createFixture('share-multi-org');
+			const other = await createFixture('share-multi-org-other');
+			const owner = fixture.projectOwner.session;
+			await db.insert(organizationMember).values({
+				organizationId: other.organizationId,
+				userId: fixture.projectOwner.id,
+				role: 'member'
+			});
+
+			const result = await actions.share(
+				shareEvent(owner, String(fixture.projectId), other.projectOwner.session.email, 'view')
+			);
+
+			expect(result).toEqual({ shared: true });
+			const loaded = await load(loadEvent(other.projectOwner.session, String(fixture.projectId)));
+			expect(loaded).toMatchObject({ access: 'view' });
+		});
+
 		it('rejects sharing with oneself and an invalid permission', async () => {
 			const fixture = await createFixture('share-invalid');
 			const owner = fixture.projectOwner.session;
@@ -532,17 +643,17 @@ describe('project editor load and save with local D1', () => {
 				.where(eq(projectShare.projectId, fixture.projectId));
 
 			await db
-				.update(user)
-				.set({ organizationId: null })
-				.where(eq(user.id, fixture.sameOrganizationMember.id));
+				.update(organizationMember)
+				.set({ deletedAt: new Date() })
+				.where(eq(organizationMember.userId, fixture.sameOrganizationMember.id));
 			await expect(
 				load(loadEvent(fixture.sameOrganizationMember.session, String(fixture.projectId)))
 			).rejects.toMatchObject({ status: 303, location: '/projects' });
 
 			await db
-				.update(user)
-				.set({ organizationId: fixture.organizationId })
-				.where(eq(user.id, fixture.sameOrganizationMember.id));
+				.update(organizationMember)
+				.set({ deletedAt: null })
+				.where(eq(organizationMember.userId, fixture.sameOrganizationMember.id));
 			const formData = new FormData();
 			formData.set('shareId', String(share.id));
 			await actions.unshare({
@@ -612,9 +723,9 @@ describe('project editor load and save with local D1', () => {
 			expect(visible.map((row) => row.id)).toContain(fixture.projectId);
 
 			await db
-				.update(user)
-				.set({ organizationId: null })
-				.where(eq(user.id, fixture.projectOwner.id));
+				.update(organizationMember)
+				.set({ deletedAt: new Date() })
+				.where(eq(organizationMember.userId, fixture.projectOwner.id));
 			const hidden = await listProjectsSharedWith(db, fixture.sameOrganizationMember.id);
 			expect(hidden.map((row) => row.id)).not.toContain(fixture.projectId);
 			await expect(

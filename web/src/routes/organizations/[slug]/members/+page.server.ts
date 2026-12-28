@@ -1,6 +1,11 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { authUser, organization, user, normalizedUserEmail } from '#lib/server/db/schema.js';
-import { eq, and, isNull } from 'drizzle-orm';
+import {
+	organization,
+	organizationMember,
+	user,
+	normalizedUserEmail
+} from '#lib/server/db/schema.js';
+import { eq, and, isNull, notExists, sql } from 'drizzle-orm';
 import {
 	canManageMembers,
 	canChangeRole,
@@ -13,6 +18,13 @@ import {
 import type { Actions, PageServerLoad } from './$types';
 import { isDuplicateUserEmailError } from '#lib/server/services/unique-constraint-errors.js';
 import {
+	findMembershipByUserId,
+	getActiveMembership,
+	listOrganizationMembers
+} from '#lib/server/services/organization-membership.js';
+import {
+	createOrganizationRepository,
+	deleteOrganization,
 	hasOtherActiveOwner,
 	updateOrganizationMemberRole
 } from '#lib/server/services/organization.js';
@@ -28,19 +40,7 @@ const ROLE_CHANGED_ERROR =
 async function resolveCurrentUser(locals: App.Locals, orgId: number) {
 	const session = locals.session;
 	if (!session?.uid) return null;
-	const [currentUser] = await locals.db
-		.select({
-			id: user.id,
-			name: user.name,
-			email: user.email,
-			role: user.role
-		})
-		.from(user)
-		.where(
-			and(eq(user.authUserId, session.uid), eq(user.organizationId, orgId), isNull(user.deletedAt))
-		);
-
-	return currentUser ?? null;
+	return getActiveMembership(locals.db, { authUserId: session.uid, organizationId: orgId });
 }
 
 export const load: PageServerLoad = async ({ params, locals, url }) => {
@@ -65,10 +65,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		throw error(403, 'この組織へのアクセス権がありません');
 	}
 
-	const members = await locals.db
-		.select({ id: user.id, name: user.name, email: user.email, role: user.role })
-		.from(user)
-		.where(and(eq(user.organizationId, org.id), isNull(user.deletedAt)));
+	const members = await listOrganizationMembers(locals.db, org.id);
 
 	return { org, members, currentUser };
 };
@@ -146,13 +143,18 @@ export const actions: Actions = {
 				return fail(409, { error: 'このメールアドレスは既に登録されています' });
 			}
 
-			await locals.db.insert(user).values({
-				name: name.trim(),
-				email: normalizedInsertEmail,
-				userType: 'corporate',
-				role: memberRole,
-				organizationId: org.id
-			});
+			await locals.db.batch([
+				locals.db.insert(user).values({
+					name: name.trim(),
+					email: normalizedInsertEmail,
+					userType: 'corporate'
+				}),
+				locals.db.insert(organizationMember).values({
+					organizationId: org.id,
+					userId: sql`(select ${user.id} from ${user} where ${normalizedUserEmail} = ${normalizedInsertEmail} and ${user.deletedAt} is null)`,
+					role: memberRole
+				})
+			]);
 		} catch (err) {
 			if (isDuplicateUserEmailError(err)) {
 				return fail(409, { error: 'このメールアドレスは既に登録されています' });
@@ -201,18 +203,10 @@ export const actions: Actions = {
 			return fail(400, { error: '無効な権限です' });
 		}
 
-		const [targetUser] = await locals.db
-			.select({
-				id: user.id,
-				role: user.role,
-				authUserId: user.authUserId,
-				authUserEmailVerified: authUser.emailVerified
-			})
-			.from(user)
-			.leftJoin(authUser, eq(user.authUserId, authUser.id))
-			.where(
-				and(eq(user.id, targetUserIdNum), eq(user.organizationId, org.id), isNull(user.deletedAt))
-			);
+		const targetUser = await findMembershipByUserId(locals.db, {
+			userId: targetUserIdNum,
+			organizationId: org.id
+		});
 
 		if (!targetUser) {
 			return fail(404, { error: 'ユーザーが見つかりません' });
@@ -254,16 +248,10 @@ export const actions: Actions = {
 			});
 
 			if (!updated) {
-				const [currentTarget] = await locals.db
-					.select({ role: user.role })
-					.from(user)
-					.where(
-						and(
-							eq(user.id, targetUserIdNum),
-							eq(user.organizationId, org.id),
-							isNull(user.deletedAt)
-						)
-					);
+				const currentTarget = await findMembershipByUserId(locals.db, {
+					userId: targetUserIdNum,
+					organizationId: org.id
+				});
 				if (!currentTarget) {
 					return fail(404, { error: 'ユーザーが見つかりません' });
 				}
@@ -320,12 +308,10 @@ export const actions: Actions = {
 			return fail(400, { error: '無効なユーザーIDです' });
 		}
 
-		const [targetUser] = await locals.db
-			.select()
-			.from(user)
-			.where(
-				and(eq(user.id, targetUserIdNum), eq(user.organizationId, org.id), isNull(user.deletedAt))
-			);
+		const targetUser = await findMembershipByUserId(locals.db, {
+			userId: targetUserIdNum,
+			organizationId: org.id
+		});
 
 		if (!targetUser) {
 			return fail(404, { error: 'ユーザーが見つかりません' });
@@ -340,21 +326,93 @@ export const actions: Actions = {
 		}
 
 		try {
-			const removed = await locals.db
-				.update(user)
-				.set({ deletedAt: new Date() })
-				.where(
-					and(eq(user.id, targetUserIdNum), eq(user.organizationId, org.id), isNull(user.deletedAt))
-				)
-				.returning({ id: user.id });
+			const removedAt = new Date();
+			// Only this organization's membership ends; the user keeps any other memberships.
+			// The role was authorized above, so a concurrent role change must not be overridden.
+			const [removed] = await locals.db.batch([
+				locals.db
+					.update(organizationMember)
+					.set({ deletedAt: removedAt })
+					.where(
+						and(
+							eq(organizationMember.userId, targetUserIdNum),
+							eq(organizationMember.organizationId, org.id),
+							eq(organizationMember.role, targetUser.role),
+							isNull(organizationMember.deletedAt)
+						)
+					)
+					.returning({ id: organizationMember.id }),
+				// A pre-registered member who never signed in has no other use for the user row; release the
+				// email so it can be added again. Users with a sign-in or another membership are kept.
+				locals.db
+					.update(user)
+					.set({ deletedAt: removedAt })
+					.where(
+						and(
+							eq(user.id, targetUserIdNum),
+							isNull(user.authUserId),
+							isNull(user.deletedAt),
+							notExists(
+								locals.db
+									.select({ id: organizationMember.id })
+									.from(organizationMember)
+									.where(
+										and(
+											eq(organizationMember.userId, targetUserIdNum),
+											isNull(organizationMember.deletedAt)
+										)
+									)
+							)
+						)
+					)
+			]);
 
 			if (removed.length === 0) {
-				return fail(404, { error: 'ユーザーが見つかりません' });
+				const currentTarget = await findMembershipByUserId(locals.db, {
+					userId: targetUserIdNum,
+					organizationId: org.id
+				});
+				return currentTarget
+					? fail(409, { error: ROLE_CHANGED_ERROR })
+					: fail(404, { error: 'ユーザーが見つかりません' });
 			}
 		} catch {
 			return fail(500, { error: 'メンバーの削除に失敗しました' });
 		}
 
 		return { success: true };
+	},
+
+	delete: async ({ params, locals }) => {
+		const session = locals.session;
+		if (!session?.uid) {
+			return fail(401, { error: '認証が必要です' });
+		}
+
+		const [org] = await locals.db
+			.select()
+			.from(organization)
+			.where(and(eq(organization.slug, params.slug), isNull(organization.deletedAt)));
+
+		if (!org) {
+			return fail(404, { error: '組織が見つかりません' });
+		}
+
+		const currentUser = await resolveCurrentUser(locals, org.id);
+
+		if (!currentUser) {
+			return fail(403, { error: '権限がありません' });
+		}
+
+		const result = await deleteOrganization(createOrganizationRepository(locals.db), {
+			organizationId: org.id,
+			requestingUserId: currentUser.id
+		});
+
+		if (!result.success) {
+			return fail(403, { error: result.error });
+		}
+
+		throw redirect(303, '/organizations');
 	}
 };

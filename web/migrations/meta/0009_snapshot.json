@@ -1,7 +1,7 @@
 {
 	"version": "6",
 	"dialect": "sqlite",
-	"id": "6a12b0e9-bc4b-485e-bcce-2c099630a4e6",
+	"id": "10e86c20-7ae2-4b53-af51-1fdbf3280fb2",
 	"prevId": "f4fc790d-bff5-499d-9008-3b762fd3528d",
 	"tables": {
 		"auth_account": {
@@ -644,6 +644,96 @@
 			"uniqueConstraints": {},
 			"checkConstraints": {}
 		},
+		"organization_member": {
+			"name": "organization_member",
+			"columns": {
+				"id": {
+					"name": "id",
+					"type": "integer",
+					"primaryKey": true,
+					"notNull": true,
+					"autoincrement": true
+				},
+				"organization_id": {
+					"name": "organization_id",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false
+				},
+				"user_id": {
+					"name": "user_id",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false
+				},
+				"role": {
+					"name": "role",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false,
+					"default": "'member'"
+				},
+				"created_at": {
+					"name": "created_at",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false,
+					"default": "(unixepoch() * 1000)"
+				},
+				"deleted_at": {
+					"name": "deleted_at",
+					"type": "integer",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				}
+			},
+			"indexes": {
+				"organization_member_active_unique": {
+					"name": "organization_member_active_unique",
+					"columns": ["organization_id", "user_id"],
+					"isUnique": true,
+					"where": "\"organization_member\".\"deleted_at\" IS NULL"
+				},
+				"organization_member_user_id_index": {
+					"name": "organization_member_user_id_index",
+					"columns": ["user_id"],
+					"isUnique": false
+				},
+				"organization_member_organization_role_index": {
+					"name": "organization_member_organization_role_index",
+					"columns": ["organization_id", "role"],
+					"isUnique": false
+				}
+			},
+			"foreignKeys": {
+				"organization_member_organization_id_organization_id_fk": {
+					"name": "organization_member_organization_id_organization_id_fk",
+					"tableFrom": "organization_member",
+					"tableTo": "organization",
+					"columnsFrom": ["organization_id"],
+					"columnsTo": ["id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				},
+				"organization_member_user_id_user_id_fk": {
+					"name": "organization_member_user_id_user_id_fk",
+					"tableFrom": "organization_member",
+					"tableTo": "user",
+					"columnsFrom": ["user_id"],
+					"columnsTo": ["id"],
+					"onDelete": "no action",
+					"onUpdate": "no action"
+				}
+			},
+			"compositePrimaryKeys": {},
+			"uniqueConstraints": {},
+			"checkConstraints": {}
+		},
 		"project": {
 			"name": "project",
 			"columns": {
@@ -713,82 +803,6 @@
 					"tableFrom": "project",
 					"tableTo": "user",
 					"columnsFrom": ["user_id"],
-					"columnsTo": ["id"],
-					"onDelete": "no action",
-					"onUpdate": "no action"
-				}
-			},
-			"compositePrimaryKeys": {},
-			"uniqueConstraints": {},
-			"checkConstraints": {}
-		},
-		"project_share": {
-			"name": "project_share",
-			"columns": {
-				"id": {
-					"name": "id",
-					"type": "integer",
-					"primaryKey": true,
-					"notNull": true,
-					"autoincrement": true
-				},
-				"project_id": {
-					"name": "project_id",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"shared_with_user_id": {
-					"name": "shared_with_user_id",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"permission": {
-					"name": "permission",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"created_at": {
-					"name": "created_at",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false,
-					"default": "(unixepoch() * 1000)"
-				}
-			},
-			"indexes": {
-				"project_share_project_user_unique": {
-					"name": "project_share_project_user_unique",
-					"columns": ["project_id", "shared_with_user_id"],
-					"isUnique": true
-				},
-				"project_share_user_id_index": {
-					"name": "project_share_user_id_index",
-					"columns": ["shared_with_user_id"],
-					"isUnique": false
-				}
-			},
-			"foreignKeys": {
-				"project_share_project_id_project_id_fk": {
-					"name": "project_share_project_id_project_id_fk",
-					"tableFrom": "project_share",
-					"tableTo": "project",
-					"columnsFrom": ["project_id"],
-					"columnsTo": ["id"],
-					"onDelete": "no action",
-					"onUpdate": "no action"
-				},
-				"project_share_shared_with_user_id_user_id_fk": {
-					"name": "project_share_shared_with_user_id_user_id_fk",
-					"tableFrom": "project_share",
-					"tableTo": "user",
-					"columnsFrom": ["shared_with_user_id"],
 					"columnsTo": ["id"],
 					"onDelete": "no action",
 					"onUpdate": "no action"

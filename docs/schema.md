@@ -36,8 +36,8 @@
 | `name`             | `text`                  | NOT NULL                                      |
 | `email`            | `text`                  | NOT NULL                                      |
 | `user_type`        | `text`                  | NOT NULL                                      |
-| `role`             | `text`                  | NOT NULL, DEFAULT `'member'`                  |
-| `organization_id`  | `integer`               | FK → `organization.id`、NULL 可               |
+| `role`             | `text`                  | NOT NULL, DEFAULT `'member'`。旧列。アプリは使用しない |
+| `organization_id`  | `integer`               | FK → `organization.id`、NULL 可。旧列。アプリは使用しない |
 | `auth_provider`    | `text`                  | NULL 可、旧認証列。Better Auth では使用しない |
 | `auth_provider_id` | `text`                  | NULL 可、旧認証列。Better Auth では使用しない |
 | `auth_user_id`     | `text`                  | NULL 可、Better Auth `auth_user.id` 参照      |
@@ -49,8 +49,7 @@
 - `email` は保存前に `trim().toLowerCase()` で正規化する。照合は `normalizedUserEmail`（`lower(trim(email))`）と正規化済みの値の一致で行う
 - 一意性は論理削除されていない行だけに課す。`lower(trim(email))` と `auth_user_id` は、それぞれ `deleted_at IS NULL` の行の中で一意（部分ユニークインデックス）。論理削除済みの行と同じメールアドレス・Better Auth user ID で新しい行を作れる
 - `user_type` の値は `'personal'`（個人利用）または `'corporate'`（法人利用）。DB 制約ではなくアプリ層の取り扱い
-- `role` の値は `'owner'` / `'admin'` / `'member'`。DB 制約ではなくアプリ層で検証する（[organizations-and-members.md](organizations-and-members.md)）
-- `organization_id` が NULL なら組織未所属。**1ユーザーは最大1組織**
+- 組織への所属とロールは `organization_member` が持つ。1ユーザーは複数の組織に所属できる。`user.role` / `user.organization_id` は旧列で、アプリは読み書きしない
 - `auth_user_id` が NULL の業務ユーザーは未リンク。登録メール宛て magic link の検証が成功した場合だけ初回に Better Auth user ID を設定する。OAuth やメールアドレス一致だけでは設定しない
 - 認可は `auth_user_id` と Better Auth user ID の一致で行い、メールアドレスを認可キーに使わない
 - `deleted_at` が非 NULL の行は全クエリで除外する（`isNull(user.deletedAt)`）
@@ -61,9 +60,32 @@
 | --------------------------------- | -------------------- | ---------------------------------- |
 | `user_email_active_unique`        | `lower(trim(email))` | UNIQUE、`WHERE deleted_at IS NULL` |
 | `user_auth_user_id_active_unique` | `auth_user_id`       | UNIQUE、`WHERE deleted_at IS NULL` |
-| `user_organization_id_index`      | `organization_id`    | 通常                               |
+| `user_organization_id_index`      | `organization_id`    | 通常（旧列用）                     |
 
 旧 `auth_provider` / `auth_provider_id` 列は既存スキーマとの互換性のため保持し、新しい認証や認可には使用しない。
+
+### `organization_member`
+
+| カラム            | 型                      | 制約                                   |
+| ----------------- | ----------------------- | -------------------------------------- |
+| `id`              | `integer AUTOINCREMENT` | PK                                     |
+| `organization_id` | `integer`               | NOT NULL, FK → `organization.id`       |
+| `user_id`         | `integer`               | NOT NULL, FK → `user.id`               |
+| `role`            | `text`                  | NOT NULL, DEFAULT `'member'`           |
+| `created_at`      | `integer`               | NOT NULL, DEFAULT `unixepoch() * 1000` |
+| `deleted_at`      | `integer`               | NULL 可（論理削除、epoch ミリ秒）      |
+
+- 組織ごとの所属とロール。`role` の値は `'owner'` / `'admin'` / `'member'`。DB 制約ではなくアプリ層で検証する（[organizations-and-members.md](organizations-and-members.md)）
+- 組織の権限判定は、対象組織の `deleted_at IS NULL` の行だけで行う。他組織のロールは権限に影響しない
+- 再参加は新しい行を作る（論理削除済みの行は再利用しない）
+
+インデックス:
+
+| 名前                                          | 対象                       | 種別                               |
+| --------------------------------------------- | -------------------------- | ---------------------------------- |
+| `organization_member_active_unique`           | `organization_id`, `user_id` | UNIQUE、`WHERE deleted_at IS NULL` |
+| `organization_member_user_id_index`           | `user_id`                  | 通常                               |
+| `organization_member_organization_role_index` | `organization_id`, `role`  | 通常                               |
 
 ### `organization_invitation`
 
@@ -150,7 +172,7 @@ Drizzle のスナップショットはトリガを追跡しない。`drizzle-kit
 | `updated_at`   | `integer`               | NOT NULL, DEFAULT `unixepoch() * 1000` |
 | `deleted_at`   | `integer`               | NULL 可（論理削除、epoch ミリ秒）      |
 
-- `dbml_content` は DBML テキストそのもの。**DB 層・サーバ層では DBML の妥当性を検証しない**（不正な DBML も保存できる）
+- `dbml_content` は DBML テキストそのもの。DB 層は DBML の妥当性を検証しない。プロジェクトの保存アクションがサーバ層で検証する（[projects.md](projects.md)）
 - `updated_at` は保存アクションで明示的に更新する（DB トリガはない）
 - 所有はユーザー単位。共有は `project_share` で個人宛に持つ
 - `user_id` に通常インデックス `project_user_id_index` を持つ
@@ -176,6 +198,8 @@ Drizzle のスナップショットはトリガを追跡しない。`drizzle-kit
 | `project_share.project_id` | `project.id` | NO ACTION / NO ACTION |
 | `project_share.shared_with_user_id` | `user.id` | NO ACTION / NO ACTION |
 | `user.organization_id` | `organization.id` | NO ACTION / NO ACTION |
+| `organization_member.organization_id` | `organization.id` | NO ACTION / NO ACTION |
+| `organization_member.user_id` | `user.id` | NO ACTION / NO ACTION |
 | `user.auth_user_id`    | `auth_user.id`    | NO ACTION / NO ACTION |
 | `organization_invitation.organization_id` | `organization.id` | NO ACTION / NO ACTION |
 | `organization_invitation.invited_by_user_id` | `user.id` | NO ACTION / NO ACTION |
@@ -188,8 +212,8 @@ Drizzle のスナップショットはトリガを追跡しない。`drizzle-kit
 
 | 操作         | 影響範囲                                                                                                                                                                                |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| メンバー削除 | 対象 `user` の `deleted_at` のみ。プロジェクトは残る                                                                                                                                    |
-| 組織削除     | 1つの D1 batch で、組織所属ユーザー全員の `project` を論理削除し、所属 `user` の `organization_id` を NULL・`role` を `'member'` に戻し、組織の `pending` の `organization_invitation` を `'revoked'` にし、`organization` を論理削除する。`user` 行は残る |
+| メンバー削除 | 対象組織の `organization_member` の `deleted_at` のみ。他組織の所属とプロジェクトは残る。一度もログインしておらず他の所属もない `user` 行は、メールアドレスを再利用できるよう `deleted_at` も設定する                                                                                                                                    |
+| 組織削除     | 1つの D1 batch で、組織の `organization_member` を論理削除し、組織の `pending` の `organization_invitation` を `'revoked'` にし、`organization` を論理削除する。`project` と `user` 行は残る |
 
 ## マイグレーション
 
@@ -203,7 +227,8 @@ Drizzle のスナップショットはトリガを追跡しない。`drizzle-kit
 - `0006_new_skrulls.sql`: `organization.slug` の UNIQUE を論理削除行を除く部分ユニークインデックスへ置き換え
 - `0007_robust_raza.sql`: `organization_invitation_attempt` テーブルと、組織別・招待者別の件数確認用インデックスを作成
 - `0008_glamorous_sister_grimm.sql`: `task` テーブルを削除
-- `0009_project_share.sql`: `project_share` と2つのインデックスを作成
+- `0009_organization_member.sql`: `organization_member` テーブルとインデックスを作成し、`user.organization_id` を持つ生存ユーザー・生存組織の所属を移す
+- `0010_project_share.sql`: `project_share` と2つのインデックスを作成
 - 生成: `pnpm run db:generate`（`drizzle-kit generate`）
 - ローカル適用: `pnpm run db:migrate`（`wrangler d1 migrations apply DB --local`）
 - スキーマを変更したら **同一コミットで** このドキュメントとマイグレーションを更新する（`.claude/rules/common/doc-sync.md`）

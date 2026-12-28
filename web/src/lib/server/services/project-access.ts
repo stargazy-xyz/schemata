@@ -1,14 +1,30 @@
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql, type SQLWrapper } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import type { DbClient } from '#lib/server/db/index.js';
 import {
 	PROJECT_SHARE_PERMISSIONS,
 	normalizedUserEmail,
+	organization,
+	organizationMember,
 	project,
 	projectShare,
 	user,
 	type ProjectSharePermission
 } from '#lib/server/db/schema.js';
+
+/**
+ * True when both users are active members of at least one common, active organization.
+ * Accepts SQL expressions so it can be used with a value or with a joined column.
+ */
+function inCommonOrganization(ownerUserId: SQLWrapper, otherUserId: SQLWrapper) {
+	return sql`EXISTS (
+		SELECT 1 FROM ${organizationMember} AS om_owner
+		INNER JOIN ${organizationMember} AS om_other ON om_other.organization_id = om_owner.organization_id
+		INNER JOIN ${organization} AS org ON org.id = om_owner.organization_id
+		WHERE om_owner.user_id = ${ownerUserId} AND om_other.user_id = ${otherUserId}
+			AND om_owner.deleted_at IS NULL AND om_other.deleted_at IS NULL AND org.deleted_at IS NULL
+	)`;
+}
 
 export type ProjectAccessLevel = 'owner' | ProjectSharePermission;
 
@@ -25,8 +41,8 @@ export function canManageProjectShares(access: ProjectAccessLevel): boolean {
 }
 
 /**
- * Resolve what `userId` may do with a project. A share only counts while both the project owner and
- * the shared user are active members of the same organization, so leaving the organization ends it.
+ * Resolve what `userId` may do with a project. A share only counts while the project owner and the
+ * shared user are active members of a common organization, so leaving it ends the share.
  */
 export async function findProjectAccess(db: DbClient, projectId: number, userId: number) {
 	const [found] = await db
@@ -36,20 +52,16 @@ export async function findProjectAccess(db: DbClient, projectId: number, userId:
 	if (!found) return null;
 	if (found.userId === userId) return { project: found, access: 'owner' as const };
 
-	const owner = alias(user, 'project_owner');
 	const [share] = await db
 		.select({ permission: projectShare.permission })
 		.from(projectShare)
 		.innerJoin(user, eq(user.id, projectShare.sharedWithUserId))
-		.innerJoin(owner, eq(owner.id, found.userId))
 		.where(
 			and(
 				eq(projectShare.projectId, projectId),
 				eq(projectShare.sharedWithUserId, userId),
 				isNull(user.deletedAt),
-				isNull(owner.deletedAt),
-				sql`${user.organizationId} IS NOT NULL`,
-				eq(user.organizationId, owner.organizationId)
+				inCommonOrganization(sql`${found.userId}`, sql`${userId}`)
 			)
 		);
 	if (!share || !isProjectSharePermission(share.permission)) return null;
@@ -76,8 +88,7 @@ export async function listProjectsSharedWith(db: DbClient, userId: number) {
 				isNull(project.deletedAt),
 				isNull(user.deletedAt),
 				isNull(owner.deletedAt),
-				sql`${user.organizationId} IS NOT NULL`,
-				eq(user.organizationId, owner.organizationId)
+				inCommonOrganization(sql`${project.userId}`, sql`${projectShare.sharedWithUserId}`)
 			)
 		)
 		.orderBy(asc(project.createdAt));
@@ -103,7 +114,7 @@ export async function listProjectShares(db: DbClient, projectId: number) {
 export type ShareProjectResult = { ok: true } | { ok: false; reason: 'user-not-found' | 'self' };
 
 /**
- * Share a project with an active member of the owner's organization, or change that member's
+ * Share a project with an active member of an organization the owner belongs to, or change that member's
  * permission. The caller must already have confirmed that `ownerUserId` owns the project.
  */
 export async function shareProjectWithMember(
@@ -116,20 +127,14 @@ export async function shareProjectWithMember(
 	}
 ): Promise<ShareProjectResult> {
 	const email = params.email.trim().toLowerCase();
-	const [owner] = await db
-		.select({ organizationId: user.organizationId })
-		.from(user)
-		.where(and(eq(user.id, params.ownerUserId), isNull(user.deletedAt)));
-	if (!owner?.organizationId) return { ok: false, reason: 'user-not-found' };
-
 	const [target] = await db
 		.select({ id: user.id })
 		.from(user)
 		.where(
 			and(
 				eq(normalizedUserEmail, email),
-				eq(user.organizationId, owner.organizationId),
-				isNull(user.deletedAt)
+				isNull(user.deletedAt),
+				inCommonOrganization(sql`${params.ownerUserId}`, sql`${user.id}`)
 			)
 		);
 	// Unknown address and other-organization address look the same so addresses cannot be probed.

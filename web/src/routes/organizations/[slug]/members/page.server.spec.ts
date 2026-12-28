@@ -1,13 +1,14 @@
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
-import { eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
 import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
 import {
 	authUser,
 	organization,
 	organizationInvitationAttempt,
+	organizationMember,
 	user
 } from '#lib/server/db/schema.js';
 import {
@@ -46,6 +47,10 @@ describe('organization member management routes with local D1', () => {
 		return `${label}-${sequence}`;
 	}
 
+	async function addMembership(userId: number, organizationId: number, role: MemberRole) {
+		await db.insert(organizationMember).values({ organizationId, userId, role });
+	}
+
 	async function createUser(role: MemberRole, organizationId: number | null) {
 		const label = nextLabel(`members-${role}`);
 		const authUserId = `${label}-auth`;
@@ -64,11 +69,10 @@ describe('organization member management routes with local D1', () => {
 				name: label,
 				email,
 				userType: organizationId ? 'corporate' : 'personal',
-				role,
-				organizationId,
 				authUserId
 			})
 			.returning({ id: user.id });
+		if (organizationId) await addMembership(created.id, organizationId, role);
 		return { id: created.id, email, session: { uid: authUserId, email } };
 	}
 
@@ -107,12 +111,27 @@ describe('organization member management routes with local D1', () => {
 		} as unknown as ActionEvent;
 	}
 
-	async function readUser(userId: number) {
+	/** The most recent membership of the user in the organization. */
+	async function readMembership(userId: number, organizationId: number) {
 		const [row] = await db
-			.select({ role: user.role, deletedAt: user.deletedAt })
+			.select({ role: organizationMember.role, deletedAt: organizationMember.deletedAt })
+			.from(organizationMember)
+			.where(
+				and(
+					eq(organizationMember.userId, userId),
+					eq(organizationMember.organizationId, organizationId)
+				)
+			)
+			.orderBy(desc(organizationMember.id));
+		return row;
+	}
+
+	async function readUserDeletedAt(userId: number) {
+		const [row] = await db
+			.select({ deletedAt: user.deletedAt })
 			.from(user)
 			.where(eq(user.id, userId));
-		return row;
+		return row.deletedAt;
 	}
 
 	async function countUsersByEmail(email: string) {
@@ -188,11 +207,8 @@ describe('organization member management routes with local D1', () => {
 			const result = await actions.add(actionEvent(org[role].session, org.slug, addForm(email)));
 
 			expect(result).toEqual({ success: true });
-			const [added] = await db
-				.select({ role: user.role, organizationId: user.organizationId })
-				.from(user)
-				.where(eq(user.email, email));
-			expect(added).toEqual({ role: 'member', organizationId: org.id });
+			const [added] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
+			expect(await readMembership(added.id, org.id)).toEqual({ role: 'member', deletedAt: null });
 		});
 
 		it('rejects a member, the owner of another organization, and an unaffiliated user', async () => {
@@ -388,7 +404,7 @@ describe('organization member management routes with local D1', () => {
 			);
 
 			expect(result).toEqual({ success: true });
-			expect((await readUser(org.member.id)).role).toBe('admin');
+			expect((await readMembership(org.member.id, org.id)).role).toBe('admin');
 		});
 
 		it('rejects an admin changing another admin and promoting a member to owner', async () => {
@@ -411,8 +427,8 @@ describe('organization member management routes with local D1', () => {
 					})
 				)
 			).toMatchObject({ status: 403 });
-			expect((await readUser(secondAdmin.id)).role).toBe('admin');
-			expect((await readUser(org.member.id)).role).toBe('member');
+			expect((await readMembership(secondAdmin.id, org.id)).role).toBe('admin');
+			expect((await readMembership(org.member.id, org.id)).role).toBe('member');
 		});
 
 		it('rejects the owner of another organization and an unaffiliated user', async () => {
@@ -427,7 +443,7 @@ describe('organization member management routes with local D1', () => {
 					)
 				).toMatchObject({ status: 403, data: { error: '権限がありません' } });
 			}
-			expect((await readUser(org.member.id)).role).toBe('member');
+			expect((await readMembership(org.member.id, org.id)).role).toBe('member');
 		});
 
 		it('does not change a member of another organization', async () => {
@@ -442,7 +458,7 @@ describe('organization member management routes with local D1', () => {
 			);
 
 			expect(result).toMatchObject({ status: 404 });
-			expect((await readUser(otherOrg.member.id)).role).toBe('member');
+			expect((await readMembership(otherOrg.member.id, otherOrg.id)).role).toBe('member');
 		});
 
 		it('rejects an unauthenticated request and an organization that does not exist', async () => {
@@ -485,8 +501,8 @@ describe('organization member management routes with local D1', () => {
 			expect(
 				await actions.remove(actionEvent(org.owner.session, org.slug, removeForm(org.member.id)))
 			).toEqual({ success: true });
-			expect((await readUser(org.admin.id)).deletedAt).toBeInstanceOf(Date);
-			expect((await readUser(org.member.id)).deletedAt).toBeInstanceOf(Date);
+			expect((await readMembership(org.admin.id, org.id)).deletedAt).toBeInstanceOf(Date);
+			expect((await readMembership(org.member.id, org.id)).deletedAt).toBeInstanceOf(Date);
 		});
 
 		it('lets an admin remove a member', async () => {
@@ -497,7 +513,7 @@ describe('organization member management routes with local D1', () => {
 			);
 
 			expect(result).toEqual({ success: true });
-			expect((await readUser(org.member.id)).deletedAt).toBeInstanceOf(Date);
+			expect((await readMembership(org.member.id, org.id)).deletedAt).toBeInstanceOf(Date);
 		});
 
 		it('rejects an admin removing the owner or another admin', async () => {
@@ -508,7 +524,7 @@ describe('organization member management routes with local D1', () => {
 				expect(
 					await actions.remove(actionEvent(org.admin.session, org.slug, removeForm(target.id)))
 				).toMatchObject({ status: 403, data: { error: 'メンバーを削除する権限がありません' } });
-				expect((await readUser(target.id)).deletedAt).toBeNull();
+				expect((await readMembership(target.id, org.id)).deletedAt).toBeNull();
 			}
 		});
 
@@ -521,7 +537,7 @@ describe('organization member management routes with local D1', () => {
 			);
 
 			expect(result).toMatchObject({ status: 403 });
-			expect((await readUser(secondOwner.id)).deletedAt).toBeNull();
+			expect((await readMembership(secondOwner.id, org.id)).deletedAt).toBeNull();
 		});
 
 		it('rejects a member removing another member', async () => {
@@ -533,7 +549,7 @@ describe('organization member management routes with local D1', () => {
 			);
 
 			expect(result).toMatchObject({ status: 403 });
-			expect((await readUser(secondMember.id)).deletedAt).toBeNull();
+			expect((await readMembership(secondMember.id, org.id)).deletedAt).toBeNull();
 		});
 
 		it('rejects the owner of another organization and an unaffiliated user', async () => {
@@ -546,7 +562,7 @@ describe('organization member management routes with local D1', () => {
 					await actions.remove(actionEvent(session, org.slug, removeForm(org.member.id)))
 				).toMatchObject({ status: 403, data: { error: '権限がありません' } });
 			}
-			expect((await readUser(org.member.id)).deletedAt).toBeNull();
+			expect((await readMembership(org.member.id, org.id)).deletedAt).toBeNull();
 		});
 
 		it('does not remove a member of another organization', async () => {
@@ -558,7 +574,7 @@ describe('organization member management routes with local D1', () => {
 			);
 
 			expect(result).toMatchObject({ status: 404 });
-			expect((await readUser(otherOrg.member.id)).deletedAt).toBeNull();
+			expect((await readMembership(otherOrg.member.id, otherOrg.id)).deletedAt).toBeNull();
 		});
 
 		it('rejects an unauthenticated request and an organization that does not exist', async () => {
@@ -572,7 +588,7 @@ describe('organization member management routes with local D1', () => {
 					actionEvent(org.owner.session, 'missing-organization', removeForm(org.member.id))
 				)
 			).toMatchObject({ status: 404 });
-			expect((await readUser(org.member.id)).deletedAt).toBeNull();
+			expect((await readMembership(org.member.id, org.id)).deletedAt).toBeNull();
 		});
 
 		it.each([
@@ -585,6 +601,114 @@ describe('organization member management routes with local D1', () => {
 			const result = await actions.remove(actionEvent(org.owner.session, org.slug, form));
 
 			expect(result).toMatchObject({ status: 400, data: { error: message } });
+		});
+	});
+
+	describe('several organizations', () => {
+		it('gives an admin of one organization no access to another organization', async () => {
+			const orgA = await createOrganization();
+			const orgB = await createOrganization();
+			const form = { targetUserId: String(orgB.member.id), role: 'admin' };
+
+			await expect(load(loadEvent(orgA.admin.session, orgB.slug))).rejects.toMatchObject({
+				status: 403
+			});
+			const email = `${nextLabel('cross-org')}@example.test`;
+			expect(
+				await actions.add(
+					actionEvent(orgA.admin.session, orgB.slug, { name: 'New', email, role: 'member' })
+				)
+			).toMatchObject({ status: 403 });
+			expect(
+				await actions.updateRole(actionEvent(orgA.admin.session, orgB.slug, form))
+			).toMatchObject({ status: 403 });
+			expect(
+				await actions.remove(
+					actionEvent(orgA.admin.session, orgB.slug, { targetUserId: String(orgB.member.id) })
+				)
+			).toMatchObject({ status: 403 });
+			expect(await countUsersByEmail(email)).toBe(0);
+			expect(await readMembership(orgB.member.id, orgB.id)).toEqual({
+				role: 'member',
+				deletedAt: null
+			});
+		});
+
+		it('uses the role held in each organization for a user who belongs to both', async () => {
+			const orgA = await createOrganization();
+			const orgB = await createOrganization();
+			await addMembership(orgA.member.id, orgB.id, 'admin');
+
+			expect(await load(loadEvent(orgA.member.session, orgA.slug))).toMatchObject({
+				currentUser: { id: orgA.member.id, role: 'member' }
+			});
+			expect(await load(loadEvent(orgA.member.session, orgB.slug))).toMatchObject({
+				currentUser: { id: orgA.member.id, role: 'admin' }
+			});
+			// Admin in B lets them remove B's member, but their member role in A grants nothing there.
+			expect(
+				await actions.remove(
+					actionEvent(orgA.member.session, orgA.slug, { targetUserId: String(orgA.admin.id) })
+				)
+			).toMatchObject({ status: 403 });
+			expect(
+				await actions.remove(
+					actionEvent(orgA.member.session, orgB.slug, { targetUserId: String(orgB.member.id) })
+				)
+			).toEqual({ success: true });
+		});
+
+		it('keeps the other membership and the user when a member is removed from one organization', async () => {
+			const orgA = await createOrganization();
+			const orgB = await createOrganization();
+			await addMembership(orgA.member.id, orgB.id, 'admin');
+
+			const result = await actions.remove(
+				actionEvent(orgA.owner.session, orgA.slug, { targetUserId: String(orgA.member.id) })
+			);
+
+			expect(result).toEqual({ success: true });
+			expect((await readMembership(orgA.member.id, orgA.id)).deletedAt).toBeInstanceOf(Date);
+			expect(await readMembership(orgA.member.id, orgB.id)).toEqual({
+				role: 'admin',
+				deletedAt: null
+			});
+			expect(await readUserDeletedAt(orgA.member.id)).toBeNull();
+			expect(await load(loadEvent(orgA.member.session, orgB.slug))).toMatchObject({
+				currentUser: { id: orgA.member.id, role: 'admin' }
+			});
+		});
+
+		it('deletes the user row of a pre-registered member only when no other membership remains', async () => {
+			const orgA = await createOrganization();
+			const orgB = await createOrganization();
+			const preRegistered = async (label: string) => {
+				const [created] = await db
+					.insert(user)
+					.values({
+						name: label,
+						email: `${nextLabel(label)}@example.test`,
+						userType: 'corporate'
+					})
+					.returning({ id: user.id });
+				await addMembership(created.id, orgA.id, 'member');
+				return created.id;
+			};
+			const alone = await preRegistered('pre-alone');
+			const shared = await preRegistered('pre-shared');
+			await addMembership(shared, orgB.id, 'member');
+
+			for (const id of [alone, shared]) {
+				expect(
+					await actions.remove(
+						actionEvent(orgA.owner.session, orgA.slug, { targetUserId: String(id) })
+					)
+				).toEqual({ success: true });
+			}
+
+			expect(await readUserDeletedAt(alone)).toBeInstanceOf(Date);
+			expect(await readUserDeletedAt(shared)).toBeNull();
+			expect((await readMembership(shared, orgB.id)).deletedAt).toBeNull();
 		});
 	});
 
@@ -620,7 +744,24 @@ describe('organization member management routes with local D1', () => {
 				)
 			).toMatchObject({ status: 403 });
 			expect(await countUsersByEmail(email)).toBe(0);
-			expect(await readUser(org.member.id)).toEqual({ role: 'member', deletedAt: null });
+			expect(await readMembership(org.member.id, org.id)).toEqual({
+				role: 'member',
+				deletedAt: null
+			});
+		});
+
+		it('rejects a removed owner deleting the organization', async () => {
+			const org = await createOrganization();
+			await removeUser(org.owner.id);
+
+			expect(await actions.delete(actionEvent(org.owner.session, org.slug, {}))).toMatchObject({
+				status: 403
+			});
+			const [row] = await db
+				.select({ deletedAt: organization.deletedAt })
+				.from(organization)
+				.where(eq(organization.id, org.id));
+			expect(row.deletedAt).toBeNull();
 		});
 	});
 });
