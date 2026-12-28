@@ -1,5 +1,5 @@
 import { page } from 'vitest/browser';
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import '../layout.css';
 import Projects from './+page.svelte';
@@ -83,6 +83,12 @@ it('asks for confirmation with the project name before deleting and can be cance
 });
 
 it('sends the id of the project whose delete button was pressed', async () => {
+	const fetchSpy = vi
+		.spyOn(globalThis, 'fetch')
+		.mockResolvedValue(
+			new Response(JSON.stringify({ type: 'success', status: 200 }), { status: 200 })
+		);
+	onTestFinished(() => fetchSpy.mockRestore());
 	const base = {
 		userId: 1,
 		dbmlContent: '',
@@ -106,6 +112,8 @@ it('sends the id of the project whose delete button was pressed', async () => {
 	await page.getByRole('button', { name: '在庫管理を削除' }).click();
 	const dialog = page.getByRole('dialog', { name: 'プロジェクトを削除' });
 	await expect.element(dialog.getByText('在庫管理')).toBeVisible();
-	const hidden = dialog.element().querySelector<HTMLInputElement>('input[name="projectId"]');
-	expect(hidden?.value).toBe('8');
+	await dialog.getByRole('button', { name: '削除する' }).click();
+	await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+	const body = fetchSpy.mock.calls[0]?.[1]?.body;
+	expect((body as FormData).get('projectId')).toBe('8');
 });

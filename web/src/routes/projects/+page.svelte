@@ -2,6 +2,8 @@
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import ProjectDeleteDialog from '#lib/components/ProjectDeleteDialog.svelte';
+	import { requestProjectDelete } from '#lib/project-delete.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import {
 		Card,
@@ -23,20 +25,14 @@
 	let hasProjects = $derived(data.projects.length > 0);
 
 	let deleteTarget = $state<{ id: number; name: string } | null>(null);
-	let deleteDialog = $state<HTMLDialogElement>();
-	let deleting = $state(false);
 	let deleteError = $state('');
 
-	function openDelete(proj: { id: number; name: string }) {
-		if (deleting) return;
+	async function deleteProject(target: { id: number }) {
 		deleteError = '';
-		deleteTarget = proj;
-		deleteDialog?.showModal();
-	}
-
-	function closeDelete() {
-		if (deleting) return;
-		deleteDialog?.close();
+		const outcome = await requestProjectDelete(target.id);
+		if (outcome.deleted || outcome.notFound) await invalidateAll();
+		if (!outcome.deleted && outcome.notFound) deleteError = outcome.message;
+		return outcome;
 	}
 
 	async function toggleCreation(open: boolean) {
@@ -158,7 +154,7 @@
 							size="icon"
 							class="absolute top-2 right-2 text-muted-foreground hover:text-destructive max-md:size-11"
 							aria-label="{proj.name}を削除"
-							onclick={() => openDelete(proj)}
+							onclick={() => ((deleteError = ''), (deleteTarget = proj))}
 						>
 							<Trash2 aria-hidden="true" />
 						</Button>
@@ -169,51 +165,4 @@
 	</div>
 </main>
 
-<dialog
-	bind:this={deleteDialog}
-	oncancel={(e) => deleting && e.preventDefault()}
-	aria-labelledby="delete-project-title"
-	class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg backdrop:bg-black/50"
->
-	<form
-		method="POST"
-		action="?/delete"
-		{@attach enhance(({ cancel }) => {
-			if (deleting) {
-				cancel();
-				return;
-			}
-			deleting = true;
-			return async ({ result, update }) => {
-				try {
-					if (result.type === 'failure') {
-						deleteError = (result.data?.error as string | undefined) ?? '削除に失敗しました';
-						if (result.status === 404) await invalidateAll();
-					} else {
-						await update();
-					}
-				} finally {
-					deleting = false;
-					deleteDialog?.close();
-				}
-			};
-		})}
-		class="space-y-4"
-	>
-		<input type="hidden" name="projectId" value={deleteTarget?.id ?? ''} />
-		<h2 id="delete-project-title" class="text-base font-semibold">プロジェクトを削除</h2>
-		<p class="text-sm text-muted-foreground">
-			「<span class="font-medium break-all text-foreground">
-				{deleteTarget?.name}
-			</span>」を削除します。削除すると一覧から消え、開けなくなります。
-		</p>
-		<div class="flex justify-end gap-2">
-			<Button type="button" variant="outline" class="max-md:min-h-11" onclick={closeDelete}>
-				キャンセル
-			</Button>
-			<Button type="submit" variant="destructive" class="max-md:min-h-11" disabled={deleting}>
-				削除する
-			</Button>
-		</div>
-	</form>
-</dialog>
+<ProjectDeleteDialog bind:target={deleteTarget} onconfirm={deleteProject} />
