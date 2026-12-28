@@ -81,6 +81,8 @@ E2E は e2e-dev（`web/e2e/**/*.e2e.ts`、設定は `web/e2e.config.ts`）。`pn
 | Cloudflare 型生成      | `pnpm run gen`（`wrangler types`）。`pnpm run check` も先頭で実行する                        |
 | studio ビルド          | `pnpm run tauri:build` / `tauri:build:mac`（`.app`）/ `tauri:build:windows`（`nsis`, `msi`） |
 
+組織の所属は `organization_member` が持つ。`0009_organization_member.sql` は適用時点の `user.organization_id` / `user.role` を一度だけ移し、その後は旧列を更新しない。既存データのある D1 には、組織・メンバー・招待の書き込みを止めたうえで migration を適用して同じリリースをデプロイし、そのあと再開する。適用後に旧版の Worker へ戻すと、新版で行った所属・ロールの変更が旧版に反映されないため、戻す場合は別途データを補正する。
+
 `wrangler deploy` は Claude Code の `permissions.allow` にあり、機械的な確認は入らない。デプロイは人間の承認を経て実施する。
 
 ## Git 運用

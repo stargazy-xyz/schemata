@@ -37,3 +37,10 @@ export function isDuplicatePendingInvitationError(error: unknown): boolean {
 		'UNIQUE constraint failed: organization_invitation.organization_id, organization_invitation.email'
 	);
 }
+
+export function isDuplicateOrganizationMemberError(error: unknown): boolean {
+	return errorChainIncludes(
+		error,
+		'UNIQUE constraint failed: organization_member.organization_id, organization_member.user_id'
+	);
+}

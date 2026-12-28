@@ -1,11 +1,10 @@
-import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
-import { authUser, organization, user } from '#lib/server/db/schema.js';
+import { authUser, organization, organizationMember, user } from '#lib/server/db/schema.js';
 import { createOrganizationForOwner } from './organization-creation';
 import { isDuplicateUserEmailError } from './unique-constraint-errors';
 import { actions } from '../../../routes/organizations/new/+page.server';
@@ -20,6 +19,22 @@ describe('createOrganizationForOwner with local D1', () => {
 	let binding: D1Database;
 	let dispose: (() => Promise<void>) | undefined;
 	let db: DbClient;
+
+	async function addMembership(
+		userId: number,
+		organizationId: number,
+		role: 'owner' | 'admin' | 'member'
+	) {
+		await db.insert(organizationMember).values({ organizationId, userId, role });
+	}
+
+	async function liveMemberships(userId: number, database: DbClient = db) {
+		return database
+			.select({ organizationId: organizationMember.organizationId, role: organizationMember.role })
+			.from(organizationMember)
+			.where(and(eq(organizationMember.userId, userId), isNull(organizationMember.deletedAt)))
+			.orderBy(asc(organizationMember.organizationId));
+	}
 
 	beforeAll(async () => {
 		const platform = await getPlatformProxy<{ DB: D1Database }>({
@@ -56,12 +71,43 @@ describe('createOrganizationForOwner with local D1', () => {
 			.select()
 			.from(organization)
 			.where(eq(organization.id, organizationId));
-		const [savedUser] = await db.select().from(user).where(eq(user.id, createdUser.id));
 
 		expect(savedOrganization?.name).toBe('New organization');
 		expect(savedOrganization?.createdAt).toBeInstanceOf(Date);
-		expect(savedUser?.organizationId).toBe(organizationId);
-		expect(savedUser?.role).toBe('owner');
+		expect(await liveMemberships(createdUser.id)).toEqual([{ organizationId, role: 'owner' }]);
+	});
+
+	it('lets a user who already belongs to an organization create another and own both', async () => {
+		const [createdUser] = await db
+			.insert(user)
+			.values({ name: 'Multi owner', email: 'multi-owner@example.com', userType: 'corporate' })
+			.returning({ id: user.id });
+		const firstOrganizationId = await createOrganizationForOwner(db, {
+			name: 'First owned organization',
+			slug: 'first-owned-organization',
+			userId: createdUser.id
+		});
+		const [memberOrganization] = await db
+			.insert(organization)
+			.values({ name: 'Joined organization', slug: 'joined-organization' })
+			.returning({ id: organization.id });
+		await addMembership(createdUser.id, memberOrganization.id, 'member');
+
+		const secondOrganizationId = await createOrganizationForOwner(db, {
+			name: 'Second owned organization',
+			slug: 'second-owned-organization',
+			userId: createdUser.id
+		});
+
+		if (firstOrganizationId === null || secondOrganizationId === null) {
+			throw new Error('organization creation failed');
+		}
+		expect(secondOrganizationId).not.toBe(firstOrganizationId);
+		expect(await liveMemberships(createdUser.id)).toEqual([
+			{ organizationId: firstOrganizationId, role: 'owner' },
+			{ organizationId: memberOrganization.id, role: 'member' },
+			{ organizationId: secondOrganizationId, role: 'owner' }
+		]);
 	});
 
 	it('preserves the requesting user when another organization owns the requested slug', async () => {
@@ -71,21 +117,15 @@ describe('createOrganizationForOwner with local D1', () => {
 			.returning({ id: organization.id });
 		const [otherOwner] = await db
 			.insert(user)
-			.values({
-				name: 'Other owner',
-				email: 'other-owner@example.com',
-				userType: 'corporate',
-				role: 'owner',
-				organizationId: existingOrganization.id
-			})
+			.values({ name: 'Other owner', email: 'other-owner@example.com', userType: 'corporate' })
 			.returning({ id: user.id });
+		await addMembership(otherOwner.id, existingOrganization.id, 'owner');
 		const [requestingUser] = await db
 			.insert(user)
 			.values({
 				name: 'Requesting user',
 				email: 'requesting-user@example.com',
-				userType: 'corporate',
-				role: 'member'
+				userType: 'corporate'
 			})
 			.returning({ id: user.id });
 
@@ -101,14 +141,12 @@ describe('createOrganizationForOwner with local D1', () => {
 			.select()
 			.from(organization)
 			.where(eq(organization.slug, 'existing-organization-slug'));
-		const [savedRequester] = await db.select().from(user).where(eq(user.id, requestingUser.id));
-		const [savedOtherOwner] = await db.select().from(user).where(eq(user.id, otherOwner.id));
 
 		expect(organizations).toHaveLength(1);
-		expect(savedRequester?.organizationId).toBeNull();
-		expect(savedRequester?.role).toBe('member');
-		expect(savedOtherOwner?.organizationId).toBe(existingOrganization.id);
-		expect(savedOtherOwner?.role).toBe('owner');
+		expect(await liveMemberships(requestingUser.id)).toEqual([]);
+		expect(await liveMemberships(otherOwner.id)).toEqual([
+			{ organizationId: existingOrganization.id, role: 'owner' }
+		]);
 	});
 
 	it.each([
@@ -158,11 +196,10 @@ describe('createOrganizationForOwner with local D1', () => {
 			.values({
 				name: 'Unicode owner',
 				email: 'älice@example.test',
-				userType: 'corporate',
-				role: 'owner',
-				organizationId: existingOrganization.id
+				userType: 'corporate'
 			})
 			.returning({ id: user.id });
+		await addMembership(owner.id, existingOrganization.id, 'owner');
 		const ownerAuthId = 'unicode-owner-auth';
 		await db.insert(authUser).values({
 			id: ownerAuthId,
@@ -271,7 +308,10 @@ describe('createOrganizationForOwner with local D1', () => {
 			.select()
 			.from(user)
 			.where(eq(user.email, 'öther@example.test'));
-		expect(createdMember?.organizationId).toBe(createdOrganization.id);
+		if (!createdMember) throw new Error('created member was not persisted');
+		expect(await liveMemberships(createdMember.id)).toEqual([
+			{ organizationId: createdOrganization.id, role: 'member' }
+		]);
 		expect(await addMember('öther@example.test')).toMatchObject({ status: 409 });
 	});
 
@@ -283,24 +323,10 @@ describe('createOrganizationForOwner with local D1', () => {
 		});
 		try {
 			const failureDb = createDb(failurePlatform.env.DB);
-			const migration = await readFile(
-				new URL('../../../../migrations/0000_cute_xavin.sql', import.meta.url),
-				'utf8'
-			);
-			const migrationWithFailureConstraint = migration.replace(
-				"`role` text DEFAULT 'member' NOT NULL",
-				"`role` text DEFAULT 'member' NOT NULL CHECK (`role` <> 'owner')"
-			);
-			for (const statement of migrationWithFailureConstraint.split('--> statement-breakpoint')) {
-				if (statement.trim()) await failurePlatform.env.DB.prepare(statement).run();
-			}
-			const authMigration = await readFile(
-				new URL('../../../../migrations/0001_exotic_the_watchers.sql', import.meta.url),
-				'utf8'
-			);
-			for (const statement of authMigration.split('--> statement-breakpoint')) {
-				if (statement.trim()) await failurePlatform.env.DB.prepare(statement).run();
-			}
+			await applyLocalD1Migrations(failurePlatform.env.DB);
+			await failurePlatform.env.DB.prepare(
+				"CREATE TRIGGER fail_owner_membership BEFORE INSERT ON organization_member WHEN NEW.role = 'owner' BEGIN SELECT RAISE(ABORT, 'owner membership rejected'); END"
+			).run();
 
 			const [createdUser] = await failureDb
 				.insert(user)
@@ -323,10 +349,8 @@ describe('createOrganizationForOwner with local D1', () => {
 				.select()
 				.from(organization)
 				.where(eq(organization.slug, 'rolled-back-organization'));
-			const [savedUser] = await failureDb.select().from(user).where(eq(user.id, createdUser.id));
 			expect(organizations).toHaveLength(0);
-			expect(savedUser?.organizationId).toBeNull();
-			expect(savedUser?.role).toBe('member');
+			expect(await liveMemberships(createdUser.id, failureDb)).toEqual([]);
 		} finally {
 			await failurePlatform.dispose();
 		}
@@ -350,8 +374,7 @@ describe('createOrganizationForOwner with local D1', () => {
 
 		if (organizationId === null) throw new Error('organization creation failed');
 		expect(organizationId).not.toBe(deletedOrganization.id);
-		const [savedUser] = await db.select().from(user).where(eq(user.id, requestingUser.id));
-		expect(savedUser).toMatchObject({ organizationId, role: 'owner' });
+		expect(await liveMemberships(requestingUser.id)).toEqual([{ organizationId, role: 'owner' }]);
 		const activeOrganizations = await db
 			.select()
 			.from(organization)

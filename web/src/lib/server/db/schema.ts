@@ -131,6 +131,36 @@ export const user = sqliteTable(
 /** Normalized form of `user.email`; matches the `user_email_active_unique` index expression. */
 export const normalizedUserEmail = sql`lower(trim(${user.email}))`;
 
+/**
+ * A user's membership in an organization, with the role held there. A user can hold several
+ * memberships. `user.organization_id` / `user.role` are legacy columns kept only until the
+ * follow-up migration drops them; nothing reads or writes them.
+ */
+export const organizationMember = sqliteTable(
+	'organization_member',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		organizationId: integer('organization_id')
+			.notNull()
+			.references(() => organization.id),
+		userId: integer('user_id')
+			.notNull()
+			.references(() => user.id),
+		role: text('role').notNull().default('member'),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' })
+			.notNull()
+			.default(sql`(unixepoch() * 1000)`),
+		deletedAt: integer('deleted_at', { mode: 'timestamp_ms' })
+	},
+	(table) => [
+		uniqueIndex('organization_member_active_unique')
+			.on(table.organizationId, table.userId)
+			.where(sql`${table.deletedAt} IS NULL`),
+		index('organization_member_user_id_index').on(table.userId),
+		index('organization_member_organization_role_index').on(table.organizationId, table.role)
+	]
+);
+
 export const organizationInvitation = sqliteTable(
 	'organization_invitation',
 	{

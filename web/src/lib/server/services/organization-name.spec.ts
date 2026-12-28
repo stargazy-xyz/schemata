@@ -4,7 +4,7 @@ import { getPlatformProxy } from 'wrangler';
 import { eq } from 'drizzle-orm';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
 import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
-import { authUser, organization, user } from '#lib/server/db/schema.js';
+import { authUser, organization, organizationMember, user } from '#lib/server/db/schema.js';
 import {
 	createPendingOrganizationCookie,
 	PENDING_ORGANIZATION_COOKIE_NAME
@@ -259,10 +259,13 @@ describe('organization name length with local D1', () => {
 					.insert(organization)
 					.values({ name, slug: session.slug })
 					.returning({ id: organization.id });
-				await db
-					.update(user)
-					.set({ organizationId: saved.id, role: 'owner' })
+				const [owner] = await db
+					.select({ id: user.id })
+					.from(user)
 					.where(eq(user.authUserId, session.uid));
+				await db
+					.insert(organizationMember)
+					.values({ organizationId: saved.id, userId: owner.id, role: 'owner' });
 
 				await expect(
 					organizationActions.delete({

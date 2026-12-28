@@ -14,13 +14,13 @@
 |---|---|
 | `web/` の UI 多言語化 | Paraglide は導入済み（`en` / `es` / `ja`、`reroute` と `%paraglide.lang%` も配線済み）だが、メッセージ定義は `hello_world` のみで、実際の UI 文言は日本語ハードコード。`/demo/paraglide` だけが `m` を使う。`dbml-studio/` は独自 i18n で3言語対応済み |
 | プロジェクトの組織共有 | `project` は `user_id` 単位の所有のみ。組織メンバー間での共有・共同編集はできない |
-| 複数組織所属 | `user.organization_id` の単一所属のみ。`/organizations` は実質「自分の1組織」の表示 |
 | テーブル座標の永続化 | ダイアグラムでドラッグした座標はコンポーネント状態のみで、DBML にも DB にも保存されない。再読み込みで既定のグリッド配置に戻る |
 
 ## 構造上の重複
 
 | 項目 | 内容 |
 |---|---|
+| 旧所属列 | `user.organization_id` / `user.role` / `user_organization_id_index` はアプリから使われていない。`organization_id` は FK を持つため、削除には `user` の作り直しなど D1 での検証が必要 |
 | ロール判定の配置 | `web/src/lib/members.ts`（画面表示と `[slug]/members` アクション用）と `web/src/lib/server/services/organization.ts`（`canDeleteOrganization`）にロール判定が分かれている |
 
 ## 実装上の注意点

@@ -5,8 +5,6 @@ import { createOrganizationForOwner } from '#lib/server/services/organization-cr
 import { organizationNameError } from '#lib/organization-name.js';
 import type { Actions, PageServerLoad } from './$types';
 
-const AFFILIATED_USER_ERROR = '既に組織に所属しているため、新しい組織を作成できません';
-
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const session = locals.session;
 	if (!session?.uid) {
@@ -25,16 +23,12 @@ export const actions: Actions = {
 		}
 
 		const [currentUser] = await locals.db
-			.select({ id: user.id, organizationId: user.organizationId })
+			.select({ id: user.id })
 			.from(user)
 			.where(and(eq(user.authUserId, session.uid), isNull(user.deletedAt)));
 
 		if (!currentUser) {
 			return fail(401, { name: '', slug: '', error: 'ユーザーが見つかりません' });
-		}
-
-		if (currentUser.organizationId !== null) {
-			return fail(409, { name: '', slug: '', error: AFFILIATED_USER_ERROR });
 		}
 
 		const data = await request.formData();

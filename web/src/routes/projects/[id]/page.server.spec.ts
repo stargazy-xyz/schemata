@@ -4,7 +4,13 @@ import { getPlatformProxy } from 'wrangler';
 import { eq } from 'drizzle-orm';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
 import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
-import { authUser, organization, project, user } from '#lib/server/db/schema.js';
+import {
+	authUser,
+	organization,
+	organizationMember,
+	project,
+	user
+} from '#lib/server/db/schema.js';
 import { actions, load } from './+page.server';
 
 type LoadEvent = Parameters<typeof load>[0];
@@ -54,12 +60,15 @@ describe('project editor load and save with local D1', () => {
 				name: params.label,
 				email,
 				userType: 'corporate',
-				role: params.role,
-				organizationId: params.organizationId,
 				authUserId,
 				deletedAt: params.deletedAt
 			})
 			.returning({ id: user.id });
+		await db.insert(organizationMember).values({
+			organizationId: params.organizationId,
+			userId: created.id,
+			role: params.role
+		});
 		return { id: created.id, session: { uid: authUserId, email } };
 	}
 
@@ -152,6 +161,18 @@ describe('project editor load and save with local D1', () => {
 			expect(result).toMatchObject({
 				project: { id: fixture.projectId, dbmlContent: 'Table original {}' }
 			});
+		});
+
+		it('keeps returning the project to its owner after the organization membership ends', async () => {
+			const fixture = await createFixture('load-membership-ended');
+			await db
+				.update(organizationMember)
+				.set({ deletedAt: new Date() })
+				.where(eq(organizationMember.userId, fixture.projectOwner.id));
+
+			const result = await load(loadEvent(fixture.projectOwner.session, String(fixture.projectId)));
+
+			expect(result).toMatchObject({ project: { id: fixture.projectId } });
 		});
 
 		it('redirects a member of the same organization who does not own the project', async () => {

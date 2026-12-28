@@ -6,7 +6,7 @@ function createMockRepo(overrides: Partial<OrganizationRepository> = {}): Organi
 	return {
 		findOrganizationById: vi.fn().mockResolvedValue(undefined),
 		findUserInOrganization: vi.fn().mockResolvedValue(undefined),
-		softDeleteOrganizationAndReleaseMembers: vi.fn().mockResolvedValue(undefined),
+		softDeleteOrganization: vi.fn().mockResolvedValue(undefined),
 		...overrides
 	};
 }
@@ -86,7 +86,7 @@ describe('deleteOrganization', () => {
 		expect(result.error).toBe('組織を削除する権限がありません');
 	});
 
-	it('should soft-delete the organization with its projects when the owner deletes it', async () => {
+	it('should soft-delete the organization when the owner deletes it', async () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' })
@@ -98,7 +98,7 @@ describe('deleteOrganization', () => {
 		});
 
 		expect(result.success).toBe(true);
-		expect(repo.softDeleteOrganizationAndReleaseMembers).toHaveBeenCalledWith(1, expect.any(Date));
+		expect(repo.softDeleteOrganization).toHaveBeenCalledWith(1, expect.any(Date));
 	});
 
 	it('should not delete anything when the requester is not the owner', async () => {
@@ -109,6 +109,6 @@ describe('deleteOrganization', () => {
 
 		await deleteOrganization(repo, { organizationId: 1, requestingUserId: 2 });
 
-		expect(repo.softDeleteOrganizationAndReleaseMembers).not.toHaveBeenCalled();
+		expect(repo.softDeleteOrganization).not.toHaveBeenCalled();
 	});
 });

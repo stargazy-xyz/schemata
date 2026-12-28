@@ -4,6 +4,7 @@
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { Building2, Plus, Users } from '@lucide/svelte';
+	import { memberRoleLabel } from '#lib/members.js';
 
 	let { data } = $props();
 </script>
@@ -53,7 +54,9 @@
 							</span>
 							<div class="min-w-0 flex-1">
 								<p class="truncate font-medium">{org.name}</p>
-								<p class="truncate font-mono text-xs text-muted-foreground">{org.slug}</p>
+								<p class="truncate font-mono text-xs text-muted-foreground">
+									{org.slug} ・ {memberRoleLabel(org.role)}
+								</p>
 							</div>
 							<Button href="/organizations/{org.slug}/members" variant="outline" size="sm">
 								<Users aria-hidden="true" />メンバー管理

@@ -39,7 +39,7 @@ export const actions: Actions = {
 		});
 		if (!result.ok) {
 			return result.reason === 'already-affiliated'
-				? fail(409, { error: '既に組織に所属しているため、招待を承諾できません' })
+				? fail(409, { error: '既にこの組織に所属しているため、招待を承諾できません' })
 				: fail(404, { error: '招待が見つからないか、有効期限が切れています' });
 		}
 
