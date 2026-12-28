@@ -172,7 +172,7 @@ Drizzle のスナップショットはトリガを追跡しない。`drizzle-kit
 | `updated_at`   | `integer`               | NOT NULL, DEFAULT `unixepoch() * 1000` |
 | `deleted_at`   | `integer`               | NULL 可（論理削除、epoch ミリ秒）      |
 
-- `dbml_content` は DBML テキストそのもの。**DB 層・サーバ層では DBML の妥当性を検証しない**（不正な DBML も保存できる）
+- `dbml_content` は DBML テキストそのもの。DB 層は DBML の妥当性を検証しない。プロジェクトの保存アクションがサーバ層で検証する（[projects.md](projects.md)）
 - `updated_at` は保存アクションで明示的に更新する（DB トリガはない）
 - 所有はユーザー単位。組織単位の共有カラムはない
 - `user_id` に通常インデックス `project_user_id_index` を持つ

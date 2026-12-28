@@ -24,7 +24,7 @@ description: dbml-editor のコードベースに素早く入るためのオン�
 | `src/lib/server/db/schema.ts` | Drizzle スキーマ（DB の正本） |
 | `src/lib/server/{auth,session,services}` | サーバ専用（認証/セッション） |
 | `src/auth.ts` / `hooks.server.ts` | 認証設定・リクエストフック |
-| `src/lib/{dbml-validator,members,file-system}.ts` | 純粋ドメインロジック |
+| `src/lib/{members,file-system}.ts` | 純粋ドメインロジック |
 | `src/lib/components/` | UI（shadcn ベース） |
 
 ## 入り方

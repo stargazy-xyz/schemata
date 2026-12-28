@@ -11,8 +11,7 @@
 | DB | Cloudflare D1（SQLite）+ Drizzle ORM |
 | 認証 | Better Auth（D1 セッション、Google / Microsoft OAuth、magic link） |
 | UI | Tailwind CSS 4 + shadcn（`components.json`）、`bits-ui`、`tailwind-variants` |
-| エディタ | CodeMirror 6 |
-| DBML | `@dbml/core` |
+| エディタ / DBML | 共有パッケージ `@schemata/dbml-editor`（CodeMirror 6、`@dbml/core`） |
 | i18n | Paraglide（`@inlang/paraglide-js`、`en` / `es` / `ja`） |
 | テスト | Vitest（client/server の2プロジェクト）、Playwright |
 
@@ -24,11 +23,15 @@
 | デスクトップ | Tauri 2（Rust） |
 | Tauri プラグイン | `dialog` / `fs` |
 | UI | Tailwind CSS 4 + shadcn、`@lucide/svelte` |
-| エディタ / DBML | CodeMirror 6、`@dbml/core` |
+| エディタ / DBML | 共有パッケージ `@schemata/dbml-editor`（CodeMirror 6、`@dbml/core`） |
 | i18n | 自前実装（`src/lib/i18n.ts`） |
 | テスト | Vitest（`pnpm run test`） |
 
-パッケージマネージャは **pnpm に統一**（両アプリ `pnpm@12.28.0`）。
+### packages/dbml-editor/
+
+`@schemata/dbml-editor`。web/ と dbml-studio/ が共有する DBML エディタ（コードエディタ、ER 図、分割レイアウト、保存状態表示、DBML の妥当性検証）。ビルドせずソースのまま配布し（`svelte` export 条件）、各アプリのバンドラーが取り込む。Tailwind のクラスはパッケージのソースにも書かれるため、各アプリの `src/routes/layout.css` に `@source` でパッケージを登録する。仕様は [dbml-editor.md](dbml-editor.md)。
+
+パッケージマネージャは **pnpm に統一**し、リポジトリ直下の `pnpm-workspace.yaml`（`web` / `dbml-studio` / `packages/*`）で束ねる。ロックファイルは直下の `pnpm-lock.yaml` の1つ（`pnpm@12.28.0`）。
 
 ## web/ の層構造
 
@@ -37,7 +40,7 @@
 | ルート/UI | `src/routes/**/+page.svelte`, `src/lib/components/` | 表示・入力のみ |
 | サーバロード/アクション | `+page.server.ts` / `+server.ts` | 認可判定・データ取得・変換 |
 | サーバ専用 | `src/lib/server/**` | DB クライアント、Better Auth、組織サービス |
-| 純粋ドメイン | `src/lib/*.ts` | `dbml-validator` / `members` / `file-system` |
+| 純粋ドメイン | `src/lib/*.ts` | `members` / `file-system` |
 
 - 認可判定と DB アクセスはすべてサーバ側。クライアントコードは `#lib/server/**` を import しない
 - `src/lib/members.ts` はロール判定の純粋関数のみで、サーバ・クライアント双方から参照される（権限の最終判定はサーバのアクション内で行う）

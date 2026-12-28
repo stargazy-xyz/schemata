@@ -35,8 +35,8 @@ OAuth のリダイレクト URI は Better Auth の callback URL を各プロバ
 ## 利用方法
 
 ```sh
-# install dependencies package
-pnpm install
+# リポジトリ直下で依存関係をインストール（workspace 全体分）
+cd .. && pnpm install && cd -
 pnpm run db:migrate
 
 pnpm run dev

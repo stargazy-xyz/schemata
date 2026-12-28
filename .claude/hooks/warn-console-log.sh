@@ -3,6 +3,9 @@
 set -euo pipefail
 command -v jq >/dev/null 2>&1 || { echo "[Hook] jq required; skipping warn-console-log" >&2; exit 0; }
 
+# shellcheck source=lib/warn.sh
+source "${BASH_SOURCE[0]%/*}/lib/warn.sh"
+
 INPUT=$(cat)
 FILE=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty')
 CONTENT=$(echo "$INPUT" | jq -r '.tool_input.content // .tool_input.new_string // empty')
@@ -13,6 +16,6 @@ case "$FILE" in
 esac
 
 if echo "$CONTENT" | grep -Eq '(^|[^.[:alnum:]])console\.(log|debug)\(|(^|[^.[:alnum:]])debugger([[:space:]]|;|$)'; then
-  echo "[警告] console.log / debugger が含まれています。デバッグ出力の残置に注意してください。" >&2
+  hook_warn PreToolUse "[警告] console.log / debugger が含まれています。デバッグ出力の残置に注意してください。"
 fi
 exit 0

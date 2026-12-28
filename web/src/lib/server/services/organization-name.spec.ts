@@ -12,7 +12,7 @@ import {
 import { actions as newOrganizationActions } from '../../../routes/organizations/new/+page.server';
 import { actions as signupOrganizationActions } from '../../../routes/signup/organization/+page.server';
 import { actions as signupAccountActions } from '../../../routes/signup/account/+page.server';
-import { actions as organizationActions } from '../../../routes/organizations/[id]/+page.server';
+import { actions as organizationActions } from '../../../routes/organizations/[slug]/members/+page.server';
 
 const testOnlySigningKey = 'test-only-signing-key-for-local-d1'.padEnd(48, '-');
 
@@ -270,7 +270,7 @@ describe('organization name length with local D1', () => {
 				await expect(
 					organizationActions.delete({
 						request: formRequest({}),
-						params: { id: String(saved.id) },
+						params: { slug: session.slug },
 						locals: { session, db }
 					} as unknown as Parameters<typeof organizationActions.delete>[0])
 				).rejects.toMatchObject({ status: 303 });

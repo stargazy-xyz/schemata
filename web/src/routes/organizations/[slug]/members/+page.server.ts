@@ -23,6 +23,8 @@ import {
 	listOrganizationMembers
 } from '#lib/server/services/organization-membership.js';
 import {
+	createOrganizationRepository,
+	deleteOrganization,
 	hasOtherActiveOwner,
 	updateOrganizationMemberRole
 } from '#lib/server/services/organization.js';
@@ -326,6 +328,7 @@ export const actions: Actions = {
 		try {
 			const removedAt = new Date();
 			// Only this organization's membership ends; the user keeps any other memberships.
+			// The role was authorized above, so a concurrent role change must not be overridden.
 			const [removed] = await locals.db.batch([
 				locals.db
 					.update(organizationMember)
@@ -334,7 +337,6 @@ export const actions: Actions = {
 						and(
 							eq(organizationMember.userId, targetUserIdNum),
 							eq(organizationMember.organizationId, org.id),
-							// Only remove the member whose role was authorized; a concurrent role change must not be overridden.
 							eq(organizationMember.role, targetUser.role),
 							isNull(organizationMember.deletedAt)
 						)
@@ -370,15 +372,47 @@ export const actions: Actions = {
 					userId: targetUserIdNum,
 					organizationId: org.id
 				});
-				if (currentTarget && currentTarget.role !== targetUser.role) {
-					return fail(409, { error: ROLE_CHANGED_ERROR });
-				}
-				return fail(404, { error: 'ユーザーが見つかりません' });
+				return currentTarget
+					? fail(409, { error: ROLE_CHANGED_ERROR })
+					: fail(404, { error: 'ユーザーが見つかりません' });
 			}
 		} catch {
 			return fail(500, { error: 'メンバーの削除に失敗しました' });
 		}
 
 		return { success: true };
+	},
+
+	delete: async ({ params, locals }) => {
+		const session = locals.session;
+		if (!session?.uid) {
+			return fail(401, { error: '認証が必要です' });
+		}
+
+		const [org] = await locals.db
+			.select()
+			.from(organization)
+			.where(and(eq(organization.slug, params.slug), isNull(organization.deletedAt)));
+
+		if (!org) {
+			return fail(404, { error: '組織が見つかりません' });
+		}
+
+		const currentUser = await resolveCurrentUser(locals, org.id);
+
+		if (!currentUser) {
+			return fail(403, { error: '権限がありません' });
+		}
+
+		const result = await deleteOrganization(createOrganizationRepository(locals.db), {
+			organizationId: org.id,
+			requestingUserId: currentUser.id
+		});
+
+		if (!result.success) {
+			return fail(403, { error: result.error });
+		}
+
+		throw redirect(303, '/organizations');
 	}
 };

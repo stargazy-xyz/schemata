@@ -5,6 +5,12 @@
 .claude/worktrees/
 .claude/state/
 
+# Cloudflare のローカル秘密情報
+.dev.vars*
+
 # Python キャッシュ
 __pycache__/
 *.pyc
+
+# pnpm workspace
+node_modules/

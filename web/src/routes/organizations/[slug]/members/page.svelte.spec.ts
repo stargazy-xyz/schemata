@@ -46,13 +46,13 @@ vi.mock('$app/forms', () => ({
 
 type MembersPageProps = ComponentProps<typeof MembersPage>;
 
-function renderAsOwner() {
+function renderAsOwner(name = '株式会社サンプル') {
 	const props: MembersPageProps = {
 		data: {
 			session: null,
 			org: {
 				id: 1,
-				name: '株式会社サンプル',
+				name,
 				slug: 'sample',
 				createdAt: new Date('2026-01-01T00:00:00Z'),
 				deletedAt: null
@@ -104,5 +104,65 @@ describe('/organizations/[slug]/members page', () => {
 		await userEvent.selectOptions(roleSelect, 'admin');
 
 		await expect.element(roleSelect).toHaveValue('admin');
+	});
+
+	// 入力値ごとにテストを分け、各テストの操作を1回の入力に抑える。
+	function deletionControls() {
+		return {
+			confirmation: page.getByLabelText(/確認のため組織名/),
+			deleteButton: page.getByRole('button', { name: '組織を削除' })
+		};
+	}
+
+	it('keeps deletion disabled before anything is typed', async () => {
+		await renderAsOwner();
+
+		await expect.element(deletionControls().deleteButton).toBeDisabled();
+	});
+
+	it.each(['株式会社', ' 株式会社サンプル '])(
+		'keeps deletion disabled when %j is typed instead of the exact name',
+		async (typedName) => {
+			await renderAsOwner();
+			const { confirmation, deleteButton } = deletionControls();
+
+			await userEvent.fill(confirmation, typedName);
+
+			await expect.element(deleteButton).toBeDisabled();
+		}
+	);
+
+	// 以前に保存された名前には、入力欄に打ち込めない文字が含まれることがある。
+	it.each([
+		['a\nb', 'a b'],
+		['a\r\nb', 'ab'],
+		['a\tb', 'a b'],
+		['a\u2028b', 'ab'],
+		['a\u202eb', 'ab']
+	])('enables deletion of an organization saved as %j when %j is typed', async (name, typed) => {
+		await renderAsOwner(name);
+		const { confirmation, deleteButton } = deletionControls();
+
+		await userEvent.fill(confirmation, typed);
+
+		await expect.element(deleteButton).toBeEnabled();
+	});
+
+	it('keeps deletion disabled for a different name even when the saved name has a line break', async () => {
+		await renderAsOwner('a\nb');
+		const { confirmation, deleteButton } = deletionControls();
+
+		await userEvent.fill(confirmation, 'a');
+
+		await expect.element(deleteButton).toBeDisabled();
+	});
+
+	it('enables deletion once the exact organization name is typed', async () => {
+		await renderAsOwner();
+		const { confirmation, deleteButton } = deletionControls();
+
+		await userEvent.fill(confirmation, '株式会社サンプル');
+
+		await expect.element(deleteButton).toBeEnabled();
 	});
 });
