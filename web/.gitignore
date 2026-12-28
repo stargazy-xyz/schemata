@@ -32,7 +32,5 @@ test-results
 src/lib/paraglide
 project.inlang/cache/
 
-*storybook.log
-storybook-static
 
 **/*.dbml

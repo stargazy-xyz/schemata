@@ -6,11 +6,7 @@
 
 | 箇所 | 内容 |
 |---|---|
-| `web/src/lib/components/DarkModeToggle.svelte` | どこからも import されていない |
-| `dbml-studio/src/lib/components/DarkModeToggle.svelte` | 同様に未使用（設定ダイアログのテーマ選択に置き換わっている） |
-| `web/src/lib/keyboard.ts`, `dbml-studio/src/lib/keyboard.ts` | 疑似ボタン用のキー処理。選択肢カードが `<button>` になったため、どちらのアプリからも import されていない |
-| `task` テーブル | スキーマとマイグレーションに存在するが、アプリコードから参照されていない（SvelteKit テンプレート由来） |
-| `web/src/lib/vitest-examples/`, `web/src/stories/`, `web/src/routes/demo/` | テンプレート由来のサンプル。`/demo/members` は権限判定のモックデータによる表示確認用で、実データを扱わない |
+| `web/src/routes/demo/` | `/demo/members` は権限判定のモックデータによる表示確認用で、実データを扱わない。`/demo/paraglide` と `/demo/playwright` は Paraglide と e2e の動作確認用 |
 
 ## 機能の未整備
 

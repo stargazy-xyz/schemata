@@ -14,7 +14,7 @@
 | エディタ | CodeMirror 6 |
 | DBML | `@dbml/core` |
 | i18n | Paraglide（`@inlang/paraglide-js`、`en` / `es` / `ja`） |
-| テスト | Vitest（client/server/storybook の3プロジェクト）、Playwright、Storybook |
+| テスト | Vitest（client/server の2プロジェクト）、Playwright |
 
 ### dbml-studio/
 
@@ -37,7 +37,7 @@
 | ルート/UI | `src/routes/**/+page.svelte`, `src/lib/components/` | 表示・入力のみ |
 | サーバロード/アクション | `+page.server.ts` / `+server.ts` | 認可判定・データ取得・変換 |
 | サーバ専用 | `src/lib/server/**` | DB クライアント、Better Auth、組織サービス |
-| 純粋ドメイン | `src/lib/*.ts` | `dbml-validator` / `members` / `file-system` / `keyboard` |
+| 純粋ドメイン | `src/lib/*.ts` | `dbml-validator` / `members` / `file-system` |
 
 - 認可判定と DB アクセスはすべてサーバ側。クライアントコードは `#lib/server/**` を import しない
 - `src/lib/members.ts` はロール判定の純粋関数のみで、サーバ・クライアント双方から参照される（権限の最終判定はサーバのアクション内で行う）
