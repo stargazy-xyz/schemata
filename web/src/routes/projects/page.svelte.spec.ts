@@ -32,7 +32,10 @@ it.each([true, false])(
 		const trigger = page.getByRole('button', {
 			name: empty ? '最初のプロジェクトを作成' : '新規プロジェクト'
 		});
-		expect(page.getByRole('button').elements()).toHaveLength(1);
+		await expect.element(trigger).toBeVisible();
+		expect(page.getByRole('button', { name: '新規プロジェクト' }).elements().length).toBe(
+			empty ? 0 : 1
+		);
 		await trigger.click();
 		await expect.element(page.getByRole('textbox', { name: 'プロジェクト名' })).toHaveFocus();
 		await expect.element(trigger).not.toBeInTheDocument();
@@ -48,3 +51,61 @@ it.each([true, false])(
 		await expect.element(trigger).toHaveFocus();
 	}
 );
+
+it('asks for confirmation with the project name before deleting and can be cancelled', async () => {
+	await render(Projects, {
+		props: {
+			data: {
+				session: null,
+				user: { id: 1, name: '山田' },
+				projects: [
+					{
+						id: 7,
+						name: '注文管理',
+						userId: 1,
+						dbmlContent: '',
+						createdAt: new Date(),
+						updatedAt: new Date(),
+						deletedAt: null
+					}
+				]
+			},
+			form: null
+		}
+	});
+	await page.getByRole('button', { name: '注文管理を削除' }).click();
+	const dialog = page.getByRole('dialog', { name: 'プロジェクトを削除' });
+	await expect.element(dialog).toBeVisible();
+	await expect.element(dialog.getByText('注文管理')).toBeVisible();
+	await expect.element(dialog.getByRole('button', { name: '削除する' })).toBeVisible();
+	await dialog.getByRole('button', { name: 'キャンセル' }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+});
+
+it('sends the id of the project whose delete button was pressed', async () => {
+	const base = {
+		userId: 1,
+		dbmlContent: '',
+		createdAt: new Date(),
+		updatedAt: new Date(),
+		deletedAt: null
+	};
+	await render(Projects, {
+		props: {
+			data: {
+				session: null,
+				user: { id: 1, name: '山田' },
+				projects: [
+					{ ...base, id: 7, name: '注文管理' },
+					{ ...base, id: 8, name: '在庫管理' }
+				]
+			},
+			form: null
+		}
+	});
+	await page.getByRole('button', { name: '在庫管理を削除' }).click();
+	const dialog = page.getByRole('dialog', { name: 'プロジェクトを削除' });
+	await expect.element(dialog.getByText('在庫管理')).toBeVisible();
+	const hidden = dialog.element().querySelector<HTMLInputElement>('input[name="projectId"]');
+	expect(hidden?.value).toBe('8');
+});
