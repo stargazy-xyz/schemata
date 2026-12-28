@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
 import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
 import { authUser, organization, project, projectShare, user } from '#lib/server/db/schema.js';
+import { listProjectsSharedWith } from '#lib/server/services/project-access.js';
 import { actions, load } from './+page.server';
 
 type LoadEvent = Parameters<typeof load>[0];
@@ -552,6 +553,73 @@ describe('project editor load and save with local D1', () => {
 			await expect(
 				load(loadEvent(fixture.sameOrganizationMember.session, String(fixture.projectId)))
 			).rejects.toMatchObject({ status: 303, location: '/projects' });
+		});
+
+		it('rejects unshare from a non-owner and ignores a share id of another project', async () => {
+			const fixture = await createFixture('unshare-guard');
+			const other = await createFixture('unshare-guard-other');
+			const owner = fixture.projectOwner.session;
+			await actions.share(
+				shareEvent(owner, String(fixture.projectId), memberEmail(fixture), 'edit')
+			);
+			await actions.share(
+				shareEvent(other.projectOwner.session, String(other.projectId), memberEmail(other), 'edit')
+			);
+			const [share] = await db
+				.select()
+				.from(projectShare)
+				.where(eq(projectShare.projectId, fixture.projectId));
+			const [otherShare] = await db
+				.select()
+				.from(projectShare)
+				.where(eq(projectShare.projectId, other.projectId));
+
+			function unshareEvent(session: TestSession, projectId: number, shareId: number) {
+				const formData = new FormData();
+				formData.set('shareId', String(shareId));
+				return {
+					request: new Request('https://example.test/x', { method: 'POST', body: formData }),
+					params: { id: String(projectId) },
+					locals: { session, db }
+				} as unknown as Parameters<typeof actions.unshare>[0];
+			}
+
+			expect(
+				await actions.unshare(
+					unshareEvent(fixture.sameOrganizationMember.session, fixture.projectId, share.id)
+				)
+			).toMatchObject({ status: 403 });
+			await actions.unshare(unshareEvent(owner, fixture.projectId, otherShare.id));
+
+			const remaining = await db.select().from(projectShare);
+			expect(remaining.map((row) => row.id)).toEqual(
+				expect.arrayContaining([share.id, otherShare.id])
+			);
+		});
+
+		it('lists the project under the shared member only while the owner stays in the organization', async () => {
+			const fixture = await createFixture('share-list-shared');
+			await actions.share(
+				shareEvent(
+					fixture.projectOwner.session,
+					String(fixture.projectId),
+					memberEmail(fixture),
+					'view'
+				)
+			);
+
+			const visible = await listProjectsSharedWith(db, fixture.sameOrganizationMember.id);
+			expect(visible.map((row) => row.id)).toContain(fixture.projectId);
+
+			await db
+				.update(user)
+				.set({ organizationId: null })
+				.where(eq(user.id, fixture.projectOwner.id));
+			const hidden = await listProjectsSharedWith(db, fixture.sameOrganizationMember.id);
+			expect(hidden.map((row) => row.id)).not.toContain(fixture.projectId);
+			await expect(
+				load(loadEvent(fixture.sameOrganizationMember.session, String(fixture.projectId)))
+			).rejects.toMatchObject({ status: 303 });
 		});
 	});
 });

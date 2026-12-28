@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
 	import { X } from '@lucide/svelte';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -21,6 +22,19 @@
 
 	const permissionLabels: Record<string, string> = { view: '閲覧のみ', edit: '編集可' };
 	let dialog = $state<HTMLDialogElement>();
+	let requestError = $state<string | null>(null);
+
+	// A failed request must not replace the page with an error page: that would discard unsaved edits.
+	const submit: SubmitFunction = () => {
+		requestError = null;
+		return async ({ result, update }) => {
+			if (result.type === 'error') {
+				requestError = '共有の更新に失敗しました。時間をおいて再度お試しください。';
+				return;
+			}
+			await update();
+		};
+	};
 
 	$effect(() => {
 		if (dialog && !dialog.open) dialog.showModal();
@@ -41,13 +55,13 @@
 	</div>
 	<p class="mt-1 text-sm text-muted-foreground">同じ組織のメンバーとメールアドレスで共有します。</p>
 
-	{#if error}
+	{#if requestError ?? error}
 		<Alert variant="destructive" class="mt-3">
-			<AlertDescription>{error}</AlertDescription>
+			<AlertDescription>{requestError ?? error}</AlertDescription>
 		</Alert>
 	{/if}
 
-	<form method="POST" action="?/share" {@attach enhance()} class="mt-4 space-y-3">
+	<form method="POST" action="?/share" {@attach enhance(submit)} class="mt-4 space-y-3">
 		<div class="space-y-1.5">
 			<Label for="share-email">メールアドレス</Label>
 			<Input id="share-email" name="email" type="email" required class="max-md:text-base" />
@@ -81,7 +95,7 @@
 						<span class="text-xs text-muted-foreground">
 							{permissionLabels[share.permission] ?? share.permission}
 						</span>
-						<form method="POST" action="?/unshare" {@attach enhance()}>
+						<form method="POST" action="?/unshare" {@attach enhance(submit)}>
 							<input type="hidden" name="shareId" value={share.id} />
 							<Button type="submit" variant="outline" size="sm" class="max-md:min-h-11">
 								解除

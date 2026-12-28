@@ -549,7 +549,7 @@
 				<DbmlCodeEditor
 					{validation}
 					value={content}
-					onchange={(v) => (content = v)}
+					onchange={readOnly ? undefined : (v) => (content = v)}
 					{readOnly}
 					label="DBMLコード"
 				/>

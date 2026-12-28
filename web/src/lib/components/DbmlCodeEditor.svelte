@@ -46,6 +46,9 @@
 	const text = editorMessages;
 	const errorHighlight = new Compartment();
 	const readOnlyMode = new Compartment();
+	// Completion applies its own edits, so it is left out entirely while the editor is read-only.
+	const readOnlyExtensions = (readOnly: boolean) =>
+		readOnly ? [EditorState.readOnly.of(true)] : [EditorState.readOnly.of(false), autocompletion()];
 	let position = $derived(validation?.position);
 	let errorMessage = $derived(
 		validation?.error === "Expect a closing brace '}'" ? text.missingBrace : validation?.error
@@ -114,10 +117,9 @@
 				foldGutter(),
 				history(),
 				errorHighlight.of([]),
-				readOnlyMode.of(EditorState.readOnly.of(readOnly)),
+				readOnlyMode.of(readOnlyExtensions(readOnly)),
 				search({ createPanel }),
 				highlightSelectionMatches(),
-				autocompletion(),
 				sql(),
 				codeEditorTheme,
 				syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
@@ -158,7 +160,7 @@
 		}
 	});
 	$effect(() => {
-		view?.dispatch({ effects: readOnlyMode.reconfigure(EditorState.readOnly.of(readOnly)) });
+		view?.dispatch({ effects: readOnlyMode.reconfigure(readOnlyExtensions(readOnly)) });
 	});
 	$effect(() => {
 		if (!view) return;
