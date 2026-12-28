@@ -106,13 +106,38 @@ describe('/organizations/[slug]/members page', () => {
 		await expect.element(roleSelect).toHaveValue('admin');
 	});
 
-	it('enables the delete button only after the organization name is typed', async () => {
+	// 入力値ごとにテストを分け、各テストの操作を1回の入力に抑える。
+	function deletionControls() {
+		return {
+			confirmation: page.getByLabelText(/確認のため組織名/),
+			deleteButton: page.getByRole('button', { name: '組織を削除' })
+		};
+	}
+
+	it('keeps deletion disabled before anything is typed', async () => {
 		await renderAsOwner();
-		const button = page.getByRole('button', { name: '組織を削除' });
 
-		await expect.element(button).toBeDisabled();
-		await userEvent.fill(page.getByLabelText(/確認のため組織名/), '株式会社サンプル');
+		await expect.element(deletionControls().deleteButton).toBeDisabled();
+	});
 
-		await expect.element(button).toBeEnabled();
+	it.each(['株式会社', ' 株式会社サンプル '])(
+		'keeps deletion disabled when %j is typed instead of the exact name',
+		async (typedName) => {
+			await renderAsOwner();
+			const { confirmation, deleteButton } = deletionControls();
+
+			await userEvent.fill(confirmation, typedName);
+
+			await expect.element(deleteButton).toBeDisabled();
+		}
+	);
+
+	it('enables deletion once the exact organization name is typed', async () => {
+		await renderAsOwner();
+		const { confirmation, deleteButton } = deletionControls();
+
+		await userEvent.fill(confirmation, '株式会社サンプル');
+
+		await expect.element(deleteButton).toBeEnabled();
 	});
 });

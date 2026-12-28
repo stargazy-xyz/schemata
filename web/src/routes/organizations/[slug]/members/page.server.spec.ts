@@ -553,5 +553,19 @@ describe('organization member management routes with local D1', () => {
 			expect(await countUsersByEmail(email)).toBe(0);
 			expect(await readUser(org.member.id)).toEqual({ role: 'member', deletedAt: null });
 		});
+
+		it('rejects a removed owner deleting the organization', async () => {
+			const org = await createOrganization();
+			await removeUser(org.owner.id);
+
+			expect(await actions.delete(actionEvent(org.owner.session, org.slug, {}))).toMatchObject({
+				status: 403
+			});
+			const [row] = await db
+				.select({ deletedAt: organization.deletedAt })
+				.from(organization)
+				.where(eq(organization.id, org.id));
+			expect(row.deletedAt).toBeNull();
+		});
 	});
 });
