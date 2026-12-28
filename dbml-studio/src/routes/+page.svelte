@@ -2,21 +2,21 @@
 	import { onMount, tick } from 'svelte';
 	import { getCurrentWindow } from '@tauri-apps/api/window';
 	import { ArrowLeft, Download, FilePlus2, FolderOpen, SaveAll, Settings, X } from '@lucide/svelte';
-	import DbmlCodeEditor from '#lib/components/DbmlCodeEditor.svelte';
-	import DbmlDiagram from '#lib/components/DbmlDiagram.svelte';
-	import EditorStatus from '#lib/components/EditorStatus.svelte';
-	import HelpTooltip from '#lib/components/HelpTooltip.svelte';
-	import SplitPane from '#lib/components/SplitPane.svelte';
 	import SettingsDialog from '#lib/components/SettingsDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import {
 		DEFAULT_SPLIT_RATIO,
+		DbmlCodeEditor,
+		DbmlDiagram,
+		EditorStatus,
+		HelpTooltip,
 		SPLIT_RATIO_STORAGE_KEY,
+		SplitPane,
 		isSaveShortcut,
 		parseStoredSplitRatio,
-		saveShortcutLabel
-	} from '#lib/editor-layout.js';
-	import { validateDbml } from '#lib/dbml-validator.js';
+		saveShortcutLabel,
+		validateDbml
+	} from '@schemata/dbml-editor';
 	import { applyLocale, LOCALE_STORAGE_KEY, messages, resolveLocale, type Locale } from '#lib/i18n.js';
 	import {
 		applyDarkMode,
@@ -376,6 +376,7 @@ Table users {
 				hasError={!validation.valid}
 				labels={{ saved: text.saved, unsaved: text.unsaved, saving: text.saving }}
 				errorLabel={text.dbmlError}
+				statusClass="max-sm:sr-only"
 			/>
 
 			<div class="ml-auto flex shrink-0 items-center gap-1 max-sm:w-full max-sm:justify-end">

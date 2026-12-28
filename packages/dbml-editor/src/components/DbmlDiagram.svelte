@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { editorMessages, type EditorLocale } from './editor-messages';
 	import { HEADER_HEIGHT, ROW_HEIGHT } from './dbml-diagram-layout';
 	import {
 		keepLastValidDiagram,
@@ -24,10 +24,12 @@
 		dbml: string;
 		onchange?: (dbml: string) => void;
 		darkMode?: boolean;
+		locale?: EditorLocale;
 	}
 
-	let { dbml, onchange, darkMode = false }: Props = $props();
+	let { dbml, onchange, darkMode = false, locale = 'ja' }: Props = $props();
 	const instanceId = $props.id();
+	let text = $derived(editorMessages[locale]);
 
 	interface NoteTooltip {
 		table: string;
@@ -38,9 +40,6 @@
 		y: number;
 	}
 
-	const DELETE_FAILED_MESSAGE =
-		'ダイアグラムから削除できませんでした。DBMLを直接編集してください。';
-	const ADD_REF_FAILED_MESSAGE = '関連を追加できませんでした。DBMLを直接編集してください。';
 	const TOOLTIP_WIDTH = 240;
 	const TOOLTIP_COLORS = {
 		shadow: 'rgba(15,23,42,0.18)',
@@ -191,9 +190,10 @@
 	// Tooltip for field notes on hover
 	let noteTooltip = $state<NoteTooltip | null>(null);
 
-	onMount(() => {
-		if (!containerEl) return;
+	$effect(() => {
 		const element = containerEl;
+		if (!element) return;
+
 		let currentWidth = 0;
 		let currentHeight = 0;
 		const updateViewBox = () => {
@@ -222,8 +222,6 @@
 		};
 
 		updateViewBox();
-		const onKeyDown = (event: KeyboardEvent) => handleKeyDown(event);
-		window.addEventListener('keydown', onKeyDown, true);
 		let frameId: number | undefined;
 		const resizeObserver = new ResizeObserver(() => {
 			if (frameId !== undefined) return;
@@ -234,7 +232,6 @@
 		});
 		resizeObserver.observe(element);
 		return () => {
-			window.removeEventListener('keydown', onKeyDown, true);
 			resizeObserver.disconnect();
 			if (frameId !== undefined) cancelAnimationFrame(frameId);
 		};
@@ -245,6 +242,14 @@
 		const onMouseUp = (e: MouseEvent) => handleMouseUp(e);
 		window.addEventListener('mouseup', onMouseUp);
 		return () => window.removeEventListener('mouseup', onMouseUp);
+	});
+
+	// Use window-level keydown (capture phase) so we intercept Delete/Backspace
+	// before CodeMirror processes it when a diagram selection is active
+	$effect(() => {
+		const onKeyDown = (e: KeyboardEvent) => handleKeyDown(e);
+		window.addEventListener('keydown', onKeyDown, true);
+		return () => window.removeEventListener('keydown', onKeyDown, true);
 	});
 
 	// Clear selection when clicking outside the diagram container
@@ -559,7 +564,7 @@
 						{ schema: to.schema, table: to.name, field: toField }
 					)
 				: null;
-		applyMutation(updated, ADD_REF_FAILED_MESSAGE);
+		applyMutation(updated, text.addRefFailed);
 	}
 
 	function getConnectingLinePath(): string | null {
@@ -586,7 +591,7 @@
 	}
 
 	function removeRef(ref: DiagramRef) {
-		if (applyMutation(removeRefFromDbml(dbml, ref), DELETE_FAILED_MESSAGE)) {
+		if (applyMutation(removeRefFromDbml(dbml, ref), text.deleteFailed)) {
 			selection = null;
 		}
 	}
@@ -596,7 +601,7 @@
 		const updated = table
 			? removeTableFromDbml(dbml, { schema: table.schema, table: table.name })
 			: null;
-		if (applyMutation(updated, DELETE_FAILED_MESSAGE)) {
+		if (applyMutation(updated, text.deleteFailed)) {
 			const { [tableId]: _, ...rest } = tablePositions;
 			tablePositions = rest;
 			selection = null;
@@ -608,7 +613,7 @@
 		const updated = table
 			? removeFieldFromDbml(dbml, { schema: table.schema, table: table.name }, fieldName)
 			: null;
-		if (applyMutation(updated, DELETE_FAILED_MESSAGE)) {
+		if (applyMutation(updated, text.deleteFailed)) {
 			selection = null;
 		}
 	}
@@ -688,12 +693,12 @@
 		class="flex h-14 items-center gap-2 border-b border-border bg-background px-3"
 	>
 		<select
-			aria-label={'テーブルへ移動'}
+			aria-label={text.jumpToTable}
 			class="h-11 max-w-full min-w-0 flex-1 truncate rounded-md border border-input bg-background px-2 text-base focus-visible:ring-2 focus-visible:ring-ring md:h-9 md:text-sm pointer-coarse:h-11"
 			onkeydown={stepTable}
 			bind:value={() => selectedTableId, jumpToTable}
 		>
-			<option value="" disabled>{'テーブルへ移動'}</option>
+			<option value="" disabled>{text.jumpToTable}</option>
 			{#each parsed.tables as table (tableKey(table.schema, table.name))}
 				<option
 					value={tableKey(table.schema, table.name)}
@@ -703,8 +708,8 @@
 		</select>
 		<button
 			type="button"
-			aria-label={selectedLabel ? `${'テーブルへ移動'}: ${selectedLabel}` : 'テーブルへ移動'}
-			title={'テーブルへ移動'}
+			aria-label={selectedLabel ? `${text.jumpToTable}: ${selectedLabel}` : text.jumpToTable}
+			title={text.jumpToTable}
 			class="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40 md:size-9 pointer-coarse:size-11"
 			disabled={!selectedTableId}
 			onclick={() => jumpToTable(selectedTableId)}
@@ -716,7 +721,7 @@
 			class="h-11 shrink-0 rounded-md bg-accent px-3 text-sm font-medium text-accent-foreground hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring md:h-9 pointer-coarse:h-11"
 			onclick={showAllTables}
 		>
-			{'全体表示'}
+			{text.fitDiagram}
 		</button>
 	</div>
 {/if}
@@ -731,7 +736,7 @@
 	style={canvasStyle}
 	role="application"
 	tabindex="0"
-	aria-label="DBMLダイアグラム"
+	aria-label={text.diagram}
 	aria-describedby="diagram-keyboard-help"
 	aria-keyshortcuts="ArrowDown ArrowRight ArrowUp ArrowLeft Home End Delete Backspace Escape"
 	onpointerdown={startTouch}
@@ -749,11 +754,9 @@
 		mouseDownPos = null;
 	}}
 >
-	<p id="diagram-keyboard-help" class="sr-only">
-		矢印キーでテーブルを選択し、Deleteで削除、Escapeで選択解除できます。
-	</p>
+	<p id="diagram-keyboard-help" class="sr-only">{text.diagramKeyboardHelp}</p>
 	<p class="sr-only" aria-live="polite">
-		{selection?.type === 'table' ? `選択中: ${selectedLabel}` : ''}
+		{selection?.type === 'table' ? `${text.selected}: ${selectedLabel}` : ''}
 	</p>
 	{#if mutationErrorMessage}
 		<div
@@ -772,7 +775,7 @@
 			aria-live="assertive"
 			class="absolute top-3 right-3 z-10 max-w-72 rounded-md border border-warning/40 bg-popover px-3 py-2 text-xs text-warning shadow-sm"
 		>
-			<div class="font-semibold">Parse error</div>
+			<div class="font-semibold">{text.parseError}</div>
 			<div class="mt-1 line-clamp-3">{parsed.error}</div>
 		</div>
 	{/if}
@@ -784,13 +787,13 @@
 			aria-live="assertive"
 		>
 			<div class="text-center">
-				<p class="mb-2 text-lg">Diagram</p>
+				<p class="mb-2 text-lg">{text.diagram}</p>
 				<p class="text-sm">{parsed.error}</p>
 			</div>
 		</div>
 	{:else if parsed.tables.length === 0}
 		<div class="flex h-full items-center justify-center" style="color: {colors.emptyText}">
-			<p>DBMLを入力するとダイアグラムが表示されます</p>
+			<p>{text.emptyDiagram}</p>
 		</div>
 	{:else}
 		<svg
@@ -1248,7 +1251,7 @@
 		<div
 			class="absolute right-3 bottom-3 z-10 flex items-center gap-0.5 rounded-lg border border-border bg-popover p-0.5 text-popover-foreground shadow-sm"
 			role="group"
-			aria-label={'ズーム操作'}
+			aria-label={text.zoomControls}
 			onmousedown={(e) => e.stopPropagation()}
 			onwheel={(e) => e.stopPropagation()}
 		>
@@ -1256,8 +1259,8 @@
 				type="button"
 				class="inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:size-8 pointer-coarse:size-11"
 				onclick={() => zoomFromControls(1.25)}
-				aria-label={'縮小'}
-				title={'縮小'}
+				aria-label={text.zoomOut}
+				title={text.zoomOut}
 			>
 				<Minus class="size-4" />
 			</button>
@@ -1268,8 +1271,8 @@
 				type="button"
 				class="inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:size-8 pointer-coarse:size-11"
 				onclick={() => zoomFromControls(0.8)}
-				aria-label={'拡大'}
-				title={'拡大'}
+				aria-label={text.zoomIn}
+				title={text.zoomIn}
 			>
 				<Plus class="size-4" />
 			</button>
@@ -1278,8 +1281,8 @@
 				type="button"
 				class="inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:size-8 pointer-coarse:size-11"
 				onclick={resetView}
-				aria-label={'表示をリセット'}
-				title={'表示をリセット'}
+				aria-label={text.resetZoom}
+				title={text.resetZoom}
 			>
 				<Maximize class="size-4" />
 			</button>

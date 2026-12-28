@@ -4,13 +4,19 @@
 		hasError?: boolean;
 		labels?: { saved: string; unsaved: string; saving: string };
 		errorLabel: string;
+		/** 状態ラベルに足す class。狭い画面で隠す指定などをアプリ側で渡す。 */
+		statusClass?: string;
+		/** エラーバッジに足す class。 */
+		errorClass?: string;
 	}
 
 	let {
 		state,
 		hasError = false,
 		labels = { saved: '保存済み', unsaved: '未保存', saving: '保存中…' },
-		errorLabel
+		errorLabel,
+		statusClass = '',
+		errorClass = ''
 	}: Props = $props();
 
 	const dotClass = {
@@ -27,13 +33,13 @@
 		data-state={state}
 	>
 		<span class="size-1.5 rounded-full {dotClass[state]}" aria-hidden="true"></span>
-		<span class={state === 'unsaved' ? 'text-foreground' : ''}>
+		<span class="{state === 'unsaved' ? 'text-foreground' : ''} {statusClass}">
 			{labels[state]}
 		</span>
 	</span>
 	{#if hasError}
 		<span
-			class="inline-flex items-center rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 font-medium text-destructive max-md:sr-only"
+			class="inline-flex items-center rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 font-medium text-destructive {errorClass}"
 		>
 			{errorLabel}
 		</span>

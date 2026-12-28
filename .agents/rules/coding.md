@@ -4,7 +4,7 @@
 
 ## プロジェクト境界
 
-- `web/` は SvelteKit の Web アプリ、`dbml-studio/` は Tauri のデスクトップアプリとして扱う。
+- `web/` は SvelteKit の Web アプリ、`dbml-studio/` は Tauri のデスクトップアプリ、`packages/dbml-editor/` は両者が共有する DBML エディタとして扱う。
 - ブラウザ固有、Tauri 固有、サーバー固有の API を共有モジュールに持ち込まない。
 - サーバー専用の処理は `web/src/lib/server/` または `+page.server.ts`、`+server.ts` に置く。クライアントから認可、秘密情報、DB へ直接アクセスしない。
 - 複数箇所で再利用する純粋なドメインロジックは、依存の少ない `src/lib/` モジュールへ抽出する。アプリ間で同一ロジックを変更する場合は、片方だけを修正して仕様差分を作らない。

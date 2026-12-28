@@ -19,7 +19,8 @@ Web 版は `../web/`。仕様の正本は `../docs/` を参照する。
 ## 利用方法
 
 ```sh
-pnpm install
+# リポジトリ直下で依存関係をインストール（workspace 全体分）
+cd .. && pnpm install && cd -
 
 # デスクトップアプリとして起動
 pnpm run tauri:dev

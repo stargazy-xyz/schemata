@@ -21,15 +21,16 @@
 
 ## ローカル実行
 
+依存関係はリポジトリ直下で `pnpm install` を一度実行して全パッケージ分を入れる。以降のコマンドは各ディレクトリで実行する。
+
 ### web/
 
 ```bash
-pnpm install
 pnpm run db:migrate
 pnpm run dev
 ```
 
-`pnpm run db:migrate` は Wrangler のローカル D1 に `web/migrations/` の migration を適用する。ローカルデータは `.wrangler/` に保存される。`web/compose.yaml` はアプリコンテナのみを定義し、D1 は Wrangler がローカルでエミュレートする。
+`pnpm run db:migrate` は Wrangler のローカル D1 に `web/migrations/` の migration を適用する。ローカルデータは `.wrangler/` に保存される。`web/compose.yaml` はアプリコンテナのみを定義し（ビルドコンテキストはリポジトリ直下）、D1 は Wrangler がローカルでエミュレートする。
 
 デプロイ用 D1 は別途 Cloudflare で作成し、返された ID を `web/wrangler.production.jsonc` に設定する。このファイルは Git 管理外である。デプロイ時は **必ず** `WRANGLER_CONFIG=wrangler.production.jsonc pnpm run build` でビルドし（未設定だと `wrangler.jsonc` のローカル用 D1 ID でビルドされる）（アダプターが `main` と `assets` を含むデプロイ設定を `.svelte-kit/cloudflare/worker/wrangler.json` に生成し、`.wrangler/deploy/config.json` から参照させる）、続けて `wrangler deploy` を使う。設定例では Worker preview URL を無効にし、本番 D1 をプレビュー実行から共有しない。プレビューを使う場合は専用 D1 を割り当てる。`web/wrangler.jsonc` のゼロ ID はローカル専用で、デプロイには使わない。
 
@@ -45,7 +46,6 @@ Compose の既定のプロジェクト名は `web` で、どの worktree でも�
 ### dbml-studio/
 
 ```bash
-pnpm install
 pnpm run tauri:dev
 ```
 
@@ -55,6 +55,7 @@ pnpm run tauri:dev
 | -------------- | ---------------- | ----------------------------------- | -------------------------------------------------------------------------- |
 | `web/`         | `pnpm run check` | `pnpm run lint` / `pnpm run format` | `pnpm run test:unit --run` / `pnpm run test:e2e` / `pnpm run test`（両方） |
 | `dbml-studio/` | `pnpm run check` | なし（lint・整形スクリプト未設定）  | `pnpm run test` / `pnpm run test:e2e`                                      |
+| `packages/dbml-editor/` | `pnpm run check` | `pnpm run lint` | `pnpm run test` |
 
 コード変更後は **対象テスト → `pnpm run build`（`web/` は `check` に必要な生成物を作る） → `pnpm run check` → `pnpm run lint` → 全テスト** をすべて通す。UI を変更した場合は日本語フォントを確認したうえで Playwright のスクリーンショットを撮る。
 

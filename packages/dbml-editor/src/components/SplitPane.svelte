@@ -6,7 +6,7 @@
 		SPLIT_RATIO_KEYBOARD_STEP,
 		splitRatioFromPointer,
 		stepSplitRatio
-	} from '#lib/editor-layout.js';
+	} from '../editor-layout';
 
 	interface Props {
 		ratio: number;
@@ -14,11 +14,20 @@
 		separatorLabel: string;
 		/** Which pane is shown on narrow screens, where only one pane fits. */
 		mobilePane: 'start' | 'end';
+		tabletSplit?: boolean;
 		start: Snippet;
 		end: Snippet;
 	}
 
-	let { ratio, onratiochange, separatorLabel, mobilePane, start, end }: Props = $props();
+	let {
+		ratio,
+		onratiochange,
+		separatorLabel,
+		mobilePane,
+		tabletSplit = true,
+		start,
+		end
+	}: Props = $props();
 
 	let containerElement: HTMLDivElement | undefined = $state();
 	let isDragging = $state(false);
@@ -72,9 +81,9 @@
 	style="--split-ratio: {ratio * 100}%"
 >
 	<section
-		class="h-full w-full min-w-0 md:block md:w-(--split-ratio) md:flex-none {mobilePane === 'start'
-			? ''
-			: 'hidden'}"
+		class="h-full w-full min-w-0 {tabletSplit
+			? 'md:block md:w-(--split-ratio) md:flex-none'
+			: 'lg:block lg:w-(--split-ratio) lg:flex-none'} {mobilePane === 'start' ? '' : 'hidden'}"
 	>
 		{@render start()}
 	</section>
@@ -89,7 +98,9 @@
 		aria-valuenow={Math.round(ratio * 100)}
 		aria-valuemin={MIN_SPLIT_RATIO * 100}
 		aria-valuemax={MAX_SPLIT_RATIO * 100}
-		class="group relative hidden w-px shrink-0 touch-none cursor-col-resize bg-border outline-none md:block"
+		class="group relative hidden w-px shrink-0 cursor-col-resize touch-none bg-border outline-none {tabletSplit
+			? 'md:block'
+			: 'lg:block'}"
 		onpointerdown={startDrag}
 		onpointermove={drag}
 		onpointerup={stopDrag}
@@ -116,7 +127,11 @@
 		></span>
 	</div>
 
-	<section class="h-full w-full min-w-0 md:block md:flex-1 {mobilePane === 'end' ? '' : 'hidden'}">
+	<section
+		class="h-full w-full min-w-0 {tabletSplit
+			? 'md:block md:flex-1'
+			: 'lg:block lg:flex-1'} {mobilePane === 'end' ? '' : 'hidden'}"
+	>
 		{@render end()}
 	</section>
 </div>

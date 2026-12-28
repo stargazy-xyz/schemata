@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { mount, onMount, unmount } from 'svelte';
 	import type { ValidationResult } from '../dbml-validator';
-	import { editorMessages } from './editor-messages';
+	import { editorMessages, type EditorLocale } from './editor-messages';
 	import EditorSearchPanel from './EditorSearchPanel.svelte';
 	import {
 		Decoration,
@@ -39,10 +39,11 @@
 		onchange?: (value: string) => void;
 		label?: string;
 		validation?: ValidationResult;
+		locale?: EditorLocale;
 	}
 
-	let { value, onchange, label = 'DBML', validation }: Props = $props();
-	const text = editorMessages;
+	let { value, onchange, label = 'DBML', validation, locale = 'ja' }: Props = $props();
+	let text = $derived(editorMessages[locale]);
 	const errorHighlight = new Compartment();
 	let position = $derived(validation?.position);
 	let errorMessage = $derived(
@@ -184,7 +185,7 @@
 			{#if position}
 				<button
 					type="button"
-					class="min-h-11 w-full px-4 py-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+					class="min-h-11 w-full px-4 py-2 text-left focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
 					onclick={jumpToError}
 				>
 					<strong class="underline">
