@@ -1,6 +1,6 @@
 name = "workflow-security-reviewer"
 description = "L4のsecurity変更を独立検証するSecurity Reviewer。"
-model = "gpt-6-astra"
+model = "gpt-6.3-astra"
 model_reasoning_effort = "high"
 sandbox_mode = "read-only"
 

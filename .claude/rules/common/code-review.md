@@ -6,6 +6,8 @@ paths:
 
 # code-review（レビュー手順と完了ゲートの正本）
 
+> Claude Code / Codex で実装したときの、プロバイダーモード（delegation mode）のレビューと ocr の対象外の文書のレビューは、`.agents/rules/ocr-cross-review.md` の割り当てを優先する。以下の `ocr-delegate-reviewer` / `ocr-excluded-reviewer` などの担当は、クラウド実行のときと、相手の CLI が使えないときの代替である（他のエージェントは変更なし）。
+
 > **正本**: リスク区分、reviewer の起動、完了ゲート、サイクル上限。観点・重大度・指摘書式は `REVIEW.md` が正本。入口は `/code-review`。
 
 ## レビュー対象の範囲
@@ -27,11 +29,11 @@ paths:
 
 ## 区分ごとの reviewer とサイクル上限
 
-reviewer は同じメッセージで並列起動する。`ocr-delegate-reviewer` の実行モード（API モード優先、使えなければプロバイダーモード）とモデル（Claude Code 実装中は Claude Opus 5.6 / medium、Codex 実装中は gpt-6.2-sol / medium）は `.agents/rules/ocr-review.md`に従う。OCR が除外したファイルは `ocr-excluded-reviewer`（Claude Code 実装中は Claude Sonnet 5.6 / medium、Codex 実装中は gpt-6.1-terra / medium）がレビューする。
+reviewer は同じメッセージで並列起動する。`ocr-delegate-reviewer` の実行モード（API モード優先、使えなければプロバイダーモード）とモデル（Claude Code 実装中は Claude Opus 5.6 / medium、Codex 実装中は gpt-6.2-sol / medium）は `.agents/rules/ocr-review.md`に従う。OCR が除外したファイルは `ocr-excluded-reviewer`（Claude Code 実装中は Claude Sonnet 5.6 / medium、Codex 実装中は gpt-6.1-terra / medium）がレビューする。（Claude Code / Codex ではクラウド実行と代替のときの担当。ローカル実行の担当は `.agents/rules/ocr-cross-review.md`）
 
-- **R0**: `ocr-delegate-reviewer`（OCR が除外した文書は `ocr-excluded-reviewer` がレビュー）。上限1周。
-- **R1**: `ocr-delegate-reviewer`（除外ファイルがあれば `ocr-excluded-reviewer` も）。上限2周。
-- **R2**: `ocr-delegate-reviewer`（除外ファイルがあれば `ocr-excluded-reviewer` も）と `security-reviewer`。`web/migrations/**`・`web/src/lib/server/db/**` を含む場合は `database-reviewer` も追加する。上限3周。
+- **R0**: `ocr-delegate-reviewer`（OCR が除外した文書は `ocr-excluded-reviewer` がレビュー）。上限1周。（Claude Code / Codex ではクラウド実行と代替のときの担当。ローカル実行の担当は `.agents/rules/ocr-cross-review.md`）
+- **R1**: `ocr-delegate-reviewer`（除外ファイルがあれば `ocr-excluded-reviewer` も）。上限2周。（Claude Code / Codex ではクラウド実行と代替のときの担当。ローカル実行の担当は `.agents/rules/ocr-cross-review.md`）
+- **R2**: `ocr-delegate-reviewer`（除外ファイルがあれば `ocr-excluded-reviewer` も）と `security-reviewer`。`web/migrations/**`・`web/src/lib/server/db/**` を含む場合は `database-reviewer` も追加する。上限3周。（Claude Code / Codex ではクラウド実行と代替のときの担当。ローカル実行の担当は `.agents/rules/ocr-cross-review.md`）
 
 ## 完了ゲート
 

@@ -8,7 +8,7 @@ argument-hint: "[web|studio|all]"
 
 ## 手順（対象: $ARGUMENTS、無指定なら変更のある領域）
 1. `web/` 変更時: `cd web && pnpm run build && pnpm run check && pnpm run lint && pnpm run test:unit --run`
-2. `dbml-studio/` 変更時: `cd dbml-studio && pnpm run check && pnpm run test`
+2. `dbml-studio/` 変更時: `cd dbml-studio && pnpm run check && pnpm run test && pnpm run build && cargo check --manifest-path src-tauri/Cargo.toml`
 3. 失敗したら `/build-fix` で解消する
 
 ## 完了ゲート
