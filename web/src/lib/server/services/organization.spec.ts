@@ -13,7 +13,7 @@ function createMockRepo(overrides: Partial<OrganizationRepository> = {}): Organi
 		findUserInOrganization: vi.fn().mockResolvedValue(undefined),
 		findUserByEmail: vi.fn().mockResolvedValue(undefined),
 		updateUserRole: vi.fn().mockResolvedValue([{ id: 1 }]),
-		softDeleteOrganizationAndReleaseMembers: vi.fn().mockResolvedValue(undefined),
+		softDeleteOrganization: vi.fn().mockResolvedValue(undefined),
 		...overrides
 	};
 }
@@ -122,7 +122,6 @@ describe('addOrganizationAdmin', () => {
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 2,
 				role: 'member',
-				organizationId: 1,
 				authUserId: null,
 				authUserEmailVerified: false
 			})
@@ -148,7 +147,6 @@ describe('addOrganizationAdmin', () => {
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 2,
 				role: 'member',
-				organizationId: 1,
 				authUserId: 'unverified-target',
 				authUserEmailVerified: false
 			})
@@ -171,7 +169,6 @@ describe('addOrganizationAdmin', () => {
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 2,
 				role: 'member',
-				organizationId: 1,
 				authUserId: 'verified-target',
 				authUserEmailVerified: true
 			})
@@ -194,7 +191,6 @@ describe('addOrganizationAdmin', () => {
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 3,
 				role: 'member',
-				organizationId: 1,
 				authUserId: 'verified-target',
 				authUserEmailVerified: true
 			})
@@ -210,16 +206,15 @@ describe('addOrganizationAdmin', () => {
 		expect(repo.updateUserRole).toHaveBeenCalledWith(3, 'admin', 1, 'verified-target', 'member');
 	});
 
-	it('should fail when target user belongs to another organization', async () => {
+	it('should fail when target user is registered but not a member of the organization', async () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' }),
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 2,
-				role: 'member',
-				organizationId: 99,
-				authUserId: null,
-				authUserEmailVerified: null
+				role: null,
+				authUserId: 'verified-target',
+				authUserEmailVerified: true
 			})
 		});
 
@@ -230,7 +225,9 @@ describe('addOrganizationAdmin', () => {
 		});
 
 		expect(result.success).toBe(false);
-		expect(result.error).toBe('このユーザーは別の組織に所属しています');
+		expect(result.error).toBe('このユーザーは組織のメンバーではありません');
+		expect(repo.findUserByEmail).toHaveBeenCalledWith('other-org@example.com', 1);
+		expect(repo.updateUserRole).not.toHaveBeenCalled();
 	});
 
 	it('should fail when updateUserRole returns empty (TOCTOU: user moved to another org)', async () => {
@@ -240,7 +237,6 @@ describe('addOrganizationAdmin', () => {
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 2,
 				role: 'member',
-				organizationId: 1,
 				authUserId: 'verified-target',
 				authUserEmailVerified: true
 			}),
@@ -264,7 +260,6 @@ describe('addOrganizationAdmin', () => {
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 1,
 				role: 'member',
-				organizationId: 1,
 				authUserId: 'verified-target',
 				authUserEmailVerified: true
 			})
@@ -288,7 +283,6 @@ describe('addOrganizationAdmin', () => {
 			findUserByEmail: vi.fn().mockResolvedValue({
 				id: 2,
 				role: 'member',
-				organizationId: 1,
 				authUserId: 'verified-target',
 				authUserEmailVerified: true
 			})
@@ -362,7 +356,7 @@ describe('deleteOrganization', () => {
 		expect(result.error).toBe('組織を削除する権限がありません');
 	});
 
-	it('should soft-delete the organization with its projects when the owner deletes it', async () => {
+	it('should soft-delete the organization when the owner deletes it', async () => {
 		const repo = createMockRepo({
 			findOrganizationById: vi.fn().mockResolvedValue({ id: 1 }),
 			findUserInOrganization: vi.fn().mockResolvedValue({ id: 1, role: 'owner' })
@@ -374,7 +368,7 @@ describe('deleteOrganization', () => {
 		});
 
 		expect(result.success).toBe(true);
-		expect(repo.softDeleteOrganizationAndReleaseMembers).toHaveBeenCalledWith(1, expect.any(Date));
+		expect(repo.softDeleteOrganization).toHaveBeenCalledWith(1, expect.any(Date));
 	});
 
 	it('should not delete anything when the requester is not the owner', async () => {
@@ -385,6 +379,6 @@ describe('deleteOrganization', () => {
 
 		await deleteOrganization(repo, { organizationId: 1, requestingUserId: 2 });
 
-		expect(repo.softDeleteOrganizationAndReleaseMembers).not.toHaveBeenCalled();
+		expect(repo.softDeleteOrganization).not.toHaveBeenCalled();
 	});
 });

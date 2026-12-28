@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { getPlatformProxy } from 'wrangler';
 import { applyLocalD1Migrations } from './db/local-d1-migrations';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
 import {
 	authAccount,
@@ -14,6 +14,7 @@ import {
 	authUser,
 	authVerification,
 	organization,
+	organizationMember,
 	user
 } from '#lib/server/db/schema.js';
 import {
@@ -75,6 +76,28 @@ describe('Better Auth business user linking with local D1', { timeout: 30_000 },
 		await dispose?.();
 	});
 
+	async function addMembership(
+		userId: number,
+		organizationId: number,
+		role: 'owner' | 'admin' | 'member'
+	) {
+		await db.insert(organizationMember).values({ organizationId, userId, role });
+	}
+
+	async function readRole(userId: number, organizationId: number) {
+		const [membership] = await db
+			.select({ role: organizationMember.role })
+			.from(organizationMember)
+			.where(
+				and(
+					eq(organizationMember.userId, userId),
+					eq(organizationMember.organizationId, organizationId),
+					isNull(organizationMember.deletedAt)
+				)
+			);
+		return membership?.role;
+	}
+
 	async function createFixture(label: string) {
 		sequence += 1;
 		const email = `${label}-${sequence}@example.test`;
@@ -88,11 +111,10 @@ describe('Better Auth business user linking with local D1', { timeout: 30_000 },
 			.values({
 				name: `${label} member`,
 				email,
-				userType: 'corporate',
-				role: 'admin',
-				organizationId: organizationRow.id
+				userType: 'corporate'
 			})
 			.returning();
+		await addMembership(businessUser.id, organizationRow.id, 'admin');
 		await db.insert(authUser).values({
 			id: authId,
 			name: `${label} auth user`,
@@ -233,11 +255,12 @@ describe('Better Auth business user linking with local D1', { timeout: 30_000 },
 				.values({
 					name: 'Race member',
 					email: 'stale-session-race@example.test',
-					userType: 'corporate',
-					role: 'admin',
-					organizationId: org.id
+					userType: 'corporate'
 				})
 				.returning();
+			await barrierDb
+				.insert(organizationMember)
+				.values({ organizationId: org.id, userId: businessUser.id, role: 'admin' });
 			const magicLinkUrls: string[] = [];
 			const auth = createAuthWithEmailCapture(
 				magicLinkUrls,
@@ -494,8 +517,7 @@ describe('Better Auth business user linking with local D1', { timeout: 30_000 },
 
 		expect(linked?.id).toBe(fixture.businessUser.id);
 		expect(linked?.authUserId).toBe(fixture.authId);
-		expect(linked?.role).toBe('admin');
-		expect(linked?.organizationId).toBe(fixture.organizationId);
+		expect(await readRole(fixture.businessUser.id, fixture.organizationId)).toBe('admin');
 	});
 
 	it('rejects unverified email and only matches the exact magic-link callback route', async () => {
@@ -647,11 +669,10 @@ describe('Better Auth business user linking with local D1', { timeout: 30_000 },
 			.values({
 				name: 'Target member',
 				email: `target-${sequence}@example.test`,
-				userType: 'corporate',
-				role: 'member',
-				organizationId: fixture.organizationId
+				userType: 'corporate'
 			})
 			.returning({ id: user.id });
+		await addMembership(target.id, fixture.organizationId, 'member');
 		const formData = new FormData();
 		formData.set('targetUserId', String(target.id));
 		formData.set('role', 'admin');
@@ -679,11 +700,10 @@ describe('Better Auth business user linking with local D1', { timeout: 30_000 },
 			.values({
 				name: 'Pending member',
 				email: targetEmail,
-				userType: 'corporate',
-				role: 'member',
-				organizationId: fixture.organizationId
+				userType: 'corporate'
 			})
 			.returning({ id: user.id });
+		await addMembership(target.id, fixture.organizationId, 'member');
 
 		const updateForm = new FormData();
 		updateForm.set('targetUserId', String(target.id));
@@ -790,11 +810,10 @@ describe('Better Auth business user linking with local D1', { timeout: 30_000 },
 				name: 'Verified target',
 				email: targetEmail,
 				userType: 'corporate',
-				role: 'member',
-				organizationId: fixture.organizationId,
 				authUserId: targetAuthId
 			})
 			.returning({ id: user.id });
+		await addMembership(target.id, fixture.organizationId, 'member');
 
 		await db.update(user).set({ authUserId: null }).where(eq(user.id, target.id));
 		const unlinkRaceResult = await updateOrganizationMemberRole(db, {
@@ -818,7 +837,8 @@ describe('Better Auth business user linking with local D1', { timeout: 30_000 },
 		expect(verificationRaceResult).toBe(false);
 
 		const [savedTarget] = await db.select().from(user).where(eq(user.id, target.id));
-		expect(savedTarget).toMatchObject({ role: 'member', authUserId: targetAuthId });
+		expect(savedTarget).toMatchObject({ authUserId: targetAuthId });
+		expect(await readRole(target.id, fixture.organizationId)).toBe('member');
 	});
 
 	it('does not create a business account from a matching email alone', async () => {

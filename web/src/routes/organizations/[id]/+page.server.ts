@@ -1,5 +1,9 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { organization, user } from '#lib/server/db/schema.js';
+import {
+	getActiveMembership,
+	listOrganizationMembers
+} from '#lib/server/services/organization-membership.js';
 import { and, eq, isNull } from 'drizzle-orm';
 import {
 	createOrganizationRepository,
@@ -14,7 +18,7 @@ async function getCurrentUser(event: { locals: App.Locals }) {
 		return undefined;
 	}
 	const [currentUser] = await event.locals.db
-		.select({ id: user.id, role: user.role, organizationId: user.organizationId })
+		.select({ id: user.id })
 		.from(user)
 		.where(and(eq(user.authUserId, session.uid), isNull(user.deletedAt)));
 	return currentUser;
@@ -46,16 +50,17 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	}
 
 	// Enforce org membership — only members of this org can view details
-	if (!currentUser.organizationId || currentUser.organizationId !== org.id) {
+	const membership = await getActiveMembership(locals.db, {
+		authUserId: locals.session.uid,
+		organizationId: org.id
+	});
+	if (!membership) {
 		throw redirect(303, '/organizations');
 	}
 
-	const members = await locals.db
-		.select({ id: user.id, name: user.name, email: user.email, role: user.role })
-		.from(user)
-		.where(and(eq(user.organizationId, org.id), isNull(user.deletedAt)));
+	const members = await listOrganizationMembers(locals.db, org.id);
 
-	return { organization: org, members, currentUser };
+	return { organization: org, members, currentUser: { id: currentUser.id, role: membership.role } };
 };
 
 export const actions: Actions = {

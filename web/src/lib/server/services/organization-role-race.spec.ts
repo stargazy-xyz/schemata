@@ -1,10 +1,10 @@
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
-import { authUser, organization, user } from '#lib/server/db/schema.js';
+import { authUser, organization, organizationMember, user } from '#lib/server/db/schema.js';
 import { actions as memberActions } from '../../../routes/organizations/[slug]/members/+page.server';
 
 const roleChangeDuringUpdate = vi.hoisted(() => ({
@@ -59,11 +59,10 @@ describe('updateRole when the target role changes concurrently', () => {
 				name: label,
 				email: `${label}@example.test`,
 				userType: 'corporate',
-				role,
-				organizationId,
 				authUserId: `${label}-auth`
 			})
 			.returning({ id: user.id });
+		await db.insert(organizationMember).values({ organizationId, userId: createdUser.id, role });
 		return createdUser.id;
 	}
 
@@ -80,7 +79,15 @@ describe('updateRole when the target role changes concurrently', () => {
 			createdOrganization.id
 		);
 		roleChangeDuringUpdate.run = async () => {
-			await db.update(user).set({ role: 'owner' }).where(eq(user.id, targetId));
+			await db
+				.update(organizationMember)
+				.set({ role: 'owner' })
+				.where(
+					and(
+						eq(organizationMember.userId, targetId),
+						eq(organizationMember.organizationId, createdOrganization.id)
+					)
+				);
 		};
 
 		const formData = new FormData();
@@ -104,9 +111,14 @@ describe('updateRole when the target role changes concurrently', () => {
 
 		expect(result).toMatchObject({ status: 409 });
 		const [savedTarget] = await db
-			.select({ role: user.role })
-			.from(user)
-			.where(eq(user.id, targetId));
+			.select({ role: organizationMember.role })
+			.from(organizationMember)
+			.where(
+				and(
+					eq(organizationMember.userId, targetId),
+					eq(organizationMember.organizationId, createdOrganization.id)
+				)
+			);
 		expect(savedTarget.role).toBe('owner');
 	});
 });

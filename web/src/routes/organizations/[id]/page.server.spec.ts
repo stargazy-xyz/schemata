@@ -1,10 +1,16 @@
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
 import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
-import { authUser, organization, user } from '#lib/server/db/schema.js';
+import {
+	authUser,
+	organization,
+	organizationMember,
+	project,
+	user
+} from '#lib/server/db/schema.js';
 import { actions, load } from './+page.server';
 
 type TestSession = { uid: string; email: string } | null;
@@ -37,6 +43,10 @@ describe('organization detail routes with local D1', () => {
 		return `${label}-${sequence}`;
 	}
 
+	async function addMembership(userId: number, organizationId: number, role: MemberRole) {
+		await db.insert(organizationMember).values({ organizationId, userId, role });
+	}
+
 	async function createUser(role: MemberRole, organizationId: number | null) {
 		const label = nextLabel(`detail-${role}`);
 		const authUserId = `${label}-auth`;
@@ -55,11 +65,10 @@ describe('organization detail routes with local D1', () => {
 				name: label,
 				email,
 				userType: organizationId ? 'corporate' : 'personal',
-				role,
-				organizationId,
 				authUserId
 			})
 			.returning({ id: user.id });
+		if (organizationId) await addMembership(created.id, organizationId, role);
 		return { id: created.id, email, session: { uid: authUserId, email } };
 	}
 
@@ -102,8 +111,17 @@ describe('organization detail routes with local D1', () => {
 		} as unknown as ActionEvent;
 	}
 
-	async function readRole(userId: number) {
-		const [row] = await db.select({ role: user.role }).from(user).where(eq(user.id, userId));
+	async function readRole(userId: number, organizationId: number) {
+		const [row] = await db
+			.select({ role: organizationMember.role })
+			.from(organizationMember)
+			.where(
+				and(
+					eq(organizationMember.userId, userId),
+					eq(organizationMember.organizationId, organizationId),
+					isNull(organizationMember.deletedAt)
+				)
+			);
 		return row?.role;
 	}
 
@@ -125,7 +143,7 @@ describe('organization detail routes with local D1', () => {
 
 				expect(result).toMatchObject({
 					organization: { id: org.id },
-					currentUser: { id: org[role].id }
+					currentUser: { id: org[role].id, role }
 				});
 				expect(result).toHaveProperty('members.length', 3);
 			}
@@ -142,6 +160,19 @@ describe('organization detail routes with local D1', () => {
 					location: '/organizations'
 				});
 			}
+		});
+
+		it('returns the role held in the requested organization for a user in several organizations', async () => {
+			const orgA = await createOrganization();
+			const orgB = await createOrganization();
+			await addMembership(orgA.member.id, orgB.id, 'admin');
+
+			expect(await load(loadEvent(orgA.member.session, String(orgA.id)))).toMatchObject({
+				currentUser: { id: orgA.member.id, role: 'member' }
+			});
+			expect(await load(loadEvent(orgA.member.session, String(orgB.id)))).toMatchObject({
+				currentUser: { id: orgA.member.id, role: 'admin' }
+			});
 		});
 
 		it('redirects an unauthenticated request to login with the return path', async () => {
@@ -193,7 +224,7 @@ describe('organization detail routes with local D1', () => {
 				);
 
 				expect(result).toEqual({ success: true });
-				expect(await readRole(org.member.id)).toBe('admin');
+				expect(await readRole(org.member.id, org.id)).toBe('admin');
 			}
 		);
 
@@ -209,7 +240,7 @@ describe('organization detail routes with local D1', () => {
 				status: 400,
 				data: { error: '組織管理者を追加する権限がありません' }
 			});
-			expect(await readRole(secondMember.id)).toBe('member');
+			expect(await readRole(secondMember.id, org.id)).toBe('member');
 		});
 
 		it('rejects the owner of another organization', async () => {
@@ -221,10 +252,10 @@ describe('organization detail routes with local D1', () => {
 			);
 
 			expect(result).toMatchObject({ status: 400, data: { error: '権限がありません' } });
-			expect(await readRole(org.member.id)).toBe('member');
+			expect(await readRole(org.member.id, org.id)).toBe('member');
 		});
 
-		it('rejects promoting a member of another organization', async () => {
+		it('rejects promoting a user who is only a member of another organization', async () => {
 			const org = await createOrganization();
 			const otherOrg = await createOrganization();
 
@@ -234,9 +265,9 @@ describe('organization detail routes with local D1', () => {
 
 			expect(result).toMatchObject({
 				status: 400,
-				data: { error: 'このユーザーは別の組織に所属しています' }
+				data: { error: 'このユーザーは組織のメンバーではありません' }
 			});
-			expect(await readRole(otherOrg.member.id)).toBe('member');
+			expect(await readRole(otherOrg.member.id, otherOrg.id)).toBe('member');
 		});
 
 		it('rejects an unauthenticated request, an invalid id, and a missing email', async () => {
@@ -251,7 +282,7 @@ describe('organization detail routes with local D1', () => {
 			expect(
 				await actions.addAdmin(actionEvent(org.owner.session, String(org.id), { email: ' ' }))
 			).toMatchObject({ status: 400, data: { error: 'メールアドレスを入力してください' } });
-			expect(await readRole(org.member.id)).toBe('member');
+			expect(await readRole(org.member.id, org.id)).toBe('member');
 		});
 	});
 
@@ -279,6 +310,34 @@ describe('organization detail routes with local D1', () => {
 				expect(await isOrganizationDeleted(org.id)).toBe(false);
 			}
 		);
+
+		it('keeps the members and their projects when the organization is deleted', async () => {
+			const org = await createOrganization();
+			const otherOrg = await createOrganization();
+			await addMembership(org.member.id, otherOrg.id, 'member');
+			const [created] = await db
+				.insert(project)
+				.values({ name: 'kept project', userId: org.member.id })
+				.returning({ id: project.id });
+
+			await expect(
+				actions.delete(actionEvent(org.owner.session, String(org.id)))
+			).rejects.toMatchObject({ status: 303 });
+
+			const [kept] = await db
+				.select({ deletedAt: project.deletedAt })
+				.from(project)
+				.where(eq(project.id, created.id));
+			expect(kept.deletedAt).toBeNull();
+			expect(await readRole(org.member.id, org.id)).toBeUndefined();
+			expect(await readRole(org.owner.id, org.id)).toBeUndefined();
+			expect(await readRole(org.member.id, otherOrg.id)).toBe('member');
+			const [memberUser] = await db
+				.select({ deletedAt: user.deletedAt })
+				.from(user)
+				.where(eq(user.id, org.member.id));
+			expect(memberUser.deletedAt).toBeNull();
+		});
 
 		it('rejects the owner of another organization', async () => {
 			const org = await createOrganization();
@@ -321,7 +380,7 @@ describe('organization detail routes with local D1', () => {
 			expect(await actions.delete(actionEvent(org.owner.session, String(org.id)))).toMatchObject({
 				status: 401
 			});
-			expect(await readRole(org.member.id)).toBe('member');
+			expect(await readRole(org.member.id, org.id)).toBe('member');
 			expect(await isOrganizationDeleted(org.id)).toBe(false);
 		});
 	});

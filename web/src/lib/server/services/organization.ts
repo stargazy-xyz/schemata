@@ -1,14 +1,15 @@
-import { eq, and, exists, inArray, isNull, ne, or } from 'drizzle-orm';
+import { eq, and, exists, isNull, ne, or } from 'drizzle-orm';
 import { canChangeRole, validateMemberRole } from '#lib/members.js';
 import {
 	authUser,
 	organization,
 	organizationInvitation,
+	organizationMember,
 	user,
-	project,
 	normalizedUserEmail
 } from '#lib/server/db/schema.js';
 import type { DbClient } from '#lib/server/db/index.js';
+import { findMembershipByUserId, otherActiveOwnerCondition } from './organization-membership';
 
 export type OrganizationRole = 'owner' | 'admin';
 
@@ -32,11 +33,14 @@ export interface OrganizationRepository {
 		userId: number,
 		organizationId: number
 	): Promise<{ id: number; role: string | null } | undefined>;
-	findUserByEmail(email: string): Promise<
+	/** The user registered with the email, with the role held in the given organization (null if not a member). */
+	findUserByEmail(
+		email: string,
+		organizationId: number
+	): Promise<
 		| {
 				id: number;
-				role: string;
-				organizationId: number | null;
+				role: string | null;
 				authUserId: string | null;
 				authUserEmailVerified: boolean | null;
 		  }
@@ -49,7 +53,7 @@ export interface OrganizationRepository {
 		expectedAuthUserId: string,
 		expectedCurrentRole: string
 	): Promise<{ id: number }[]>;
-	softDeleteOrganizationAndReleaseMembers(organizationId: number, deletedAt: Date): Promise<void>;
+	softDeleteOrganization(organizationId: number, deletedAt: Date): Promise<void>;
 }
 
 /**
@@ -65,30 +69,32 @@ export function createOrganizationRepository(db: DbClient): OrganizationReposito
 			return org;
 		},
 		async findUserInOrganization(userId: number, organizationId: number) {
-			const [u] = await db
-				.select({ id: user.id, role: user.role })
-				.from(user)
-				.where(
-					and(eq(user.id, userId), eq(user.organizationId, organizationId), isNull(user.deletedAt))
-				);
-			return u;
+			const member = await findMembershipByUserId(db, { userId, organizationId });
+			return member ? { id: member.id, role: member.role } : undefined;
 		},
-		async findUserByEmail(email: string) {
+		async findUserByEmail(email: string, organizationId: number) {
 			const normalizedEmail = email.trim().toLowerCase();
 			const [u] = await db
 				.select({
 					id: user.id,
-					role: user.role,
-					organizationId: user.organizationId,
+					role: organizationMember.role,
 					authUserId: user.authUserId,
 					authUserEmailVerified: authUser.emailVerified
 				})
 				.from(user)
 				.leftJoin(authUser, eq(user.authUserId, authUser.id))
+				.leftJoin(
+					organizationMember,
+					and(
+						eq(organizationMember.userId, user.id),
+						eq(organizationMember.organizationId, organizationId),
+						isNull(organizationMember.deletedAt)
+					)
+				)
 				.where(and(eq(normalizedUserEmail, normalizedEmail), isNull(user.deletedAt)));
 			return u;
 		},
-		/** Promotes a member who already belongs to the organization; never moves a user into it. */
+		/** Promotes a member who already belongs to the organization; never adds a user to it. */
 		async updateUserRole(
 			userId: number,
 			role: string,
@@ -96,47 +102,52 @@ export function createOrganizationRepository(db: DbClient): OrganizationReposito
 			expectedAuthUserId: string,
 			expectedCurrentRole: string
 		) {
-			const updated = await db
-				.update(user)
-				.set({ role, organizationId })
+			return db
+				.update(organizationMember)
+				.set({ role })
 				.where(
 					and(
-						eq(user.id, userId),
-						eq(user.role, expectedCurrentRole),
-						eq(user.authUserId, expectedAuthUserId),
+						eq(organizationMember.userId, userId),
+						eq(organizationMember.organizationId, organizationId),
+						eq(organizationMember.role, expectedCurrentRole),
+						isNull(organizationMember.deletedAt),
 						exists(
 							db
-								.select({ id: authUser.id })
-								.from(authUser)
-								.where(and(eq(authUser.id, expectedAuthUserId), eq(authUser.emailVerified, true)))
-						),
-						isNull(user.deletedAt),
-						eq(user.organizationId, organizationId)
+								.select({ id: user.id })
+								.from(user)
+								.where(
+									and(
+										eq(user.id, userId),
+										eq(user.authUserId, expectedAuthUserId),
+										isNull(user.deletedAt),
+										exists(
+											db
+												.select({ id: authUser.id })
+												.from(authUser)
+												.where(
+													and(eq(authUser.id, expectedAuthUserId), eq(authUser.emailVerified, true))
+												)
+										)
+									)
+								)
+						)
 					)
 				)
-				.returning({ id: user.id });
-			return updated;
+				.returning({ id: organizationMember.userId });
 		},
-		async softDeleteOrganizationAndReleaseMembers(organizationId: number, deletedAt: Date) {
+		async softDeleteOrganization(organizationId: number, deletedAt: Date) {
 			// D1 runs a batch as one transaction, so a failure leaves every row unchanged.
+			// Members' projects are kept: only the memberships, pending invitations and the organization go.
 			await db.batch([
 				db
-					.update(project)
+					.update(organizationMember)
 					.set({ deletedAt })
 					.where(
 						and(
-							inArray(
-								project.userId,
-								db.select({ id: user.id }).from(user).where(eq(user.organizationId, organizationId))
-							),
-							isNull(project.deletedAt)
+							eq(organizationMember.organizationId, organizationId),
+							isNull(organizationMember.deletedAt)
 						)
 					),
-				// Runs after the project update, which selects members by organization_id.
-				db
-					.update(user)
-					.set({ organizationId: null, role: 'member' })
-					.where(eq(user.organizationId, organizationId)),
 				db
 					.update(organizationInvitation)
 					.set({ status: 'revoked', respondedAt: deletedAt })
@@ -160,20 +171,11 @@ export async function hasOtherActiveOwner(
 	params: { organizationId: number; userId: number }
 ): Promise<boolean> {
 	const [otherOwner] = await db
-		.select({ id: user.id })
-		.from(user)
-		.where(otherActiveOwnerCondition(params.organizationId, params.userId))
+		.select({ id: organizationMember.id })
+		.from(organizationMember)
+		.where(otherActiveOwnerCondition(db, params.organizationId, params.userId))
 		.limit(1);
 	return otherOwner !== undefined;
-}
-
-function otherActiveOwnerCondition(organizationId: number, userId: number) {
-	return and(
-		eq(user.organizationId, organizationId),
-		eq(user.role, 'owner'),
-		ne(user.id, userId),
-		isNull(user.deletedAt)
-	);
 }
 
 export async function updateOrganizationMemberRole(
@@ -193,14 +195,24 @@ export async function updateOrganizationMemberRole(
 	const verifiedIdentityCondition =
 		role === 'member' || expectedAuthUserId === null
 			? undefined
-			: and(
-					eq(user.authUserId, expectedAuthUserId),
-					exists(
-						db
-							.select({ id: authUser.id })
-							.from(authUser)
-							.where(and(eq(authUser.id, expectedAuthUserId), eq(authUser.emailVerified, true)))
-					)
+			: exists(
+					db
+						.select({ id: user.id })
+						.from(user)
+						.where(
+							and(
+								eq(user.id, userId),
+								eq(user.authUserId, expectedAuthUserId),
+								exists(
+									db
+										.select({ id: authUser.id })
+										.from(authUser)
+										.where(
+											and(eq(authUser.id, expectedAuthUserId), eq(authUser.emailVerified, true))
+										)
+								)
+							)
+						)
 				);
 
 	// Checked in the same UPDATE so concurrent demotions cannot leave the organization without an owner.
@@ -208,29 +220,29 @@ export async function updateOrganizationMemberRole(
 		role === 'owner'
 			? undefined
 			: or(
-					ne(user.role, 'owner'),
+					ne(organizationMember.role, 'owner'),
 					exists(
 						db
-							.select({ id: user.id })
-							.from(user)
-							.where(otherActiveOwnerCondition(organizationId, userId))
+							.select({ id: organizationMember.id })
+							.from(organizationMember)
+							.where(otherActiveOwnerCondition(db, organizationId, userId))
 					)
 				);
 
 	const updated = await db
-		.update(user)
+		.update(organizationMember)
 		.set({ role })
 		.where(
 			and(
-				eq(user.id, userId),
-				eq(user.organizationId, organizationId),
-				eq(user.role, expectedCurrentRole),
-				isNull(user.deletedAt),
+				eq(organizationMember.userId, userId),
+				eq(organizationMember.organizationId, organizationId),
+				eq(organizationMember.role, expectedCurrentRole),
+				isNull(organizationMember.deletedAt),
 				verifiedIdentityCondition,
 				remainingOwnerCondition
 			)
 		)
-		.returning({ id: user.id });
+		.returning({ id: organizationMember.id });
 
 	return updated.length > 0;
 }
@@ -262,7 +274,7 @@ export async function addOrganizationAdmin(
 	}
 
 	// Find target user by email
-	const targetUser = await repo.findUserByEmail(targetUserEmail);
+	const targetUser = await repo.findUserByEmail(targetUserEmail, organizationId);
 	if (!targetUser) {
 		return { success: false, error: '指定されたメールアドレスのユーザーが見つかりません' };
 	}
@@ -272,11 +284,8 @@ export async function addOrganizationAdmin(
 		return { success: false, error: '自分自身のロールは変更できません' };
 	}
 	// Joining an organization needs the user's own acceptance of an invitation.
-	if (targetUser.organizationId === null) {
+	if (targetUser.role === null) {
 		return { success: false, error: 'このユーザーは組織のメンバーではありません' };
-	}
-	if (targetUser.organizationId !== organizationId) {
-		return { success: false, error: 'このユーザーは別の組織に所属しています' };
 	}
 	const requestingUserRole = requestingUser.role ?? '';
 	const targetUserRole = targetUser.role;
@@ -334,7 +343,7 @@ export async function deleteOrganization(
 		return { success: false, error: '組織を削除する権限がありません' };
 	}
 
-	await repo.softDeleteOrganizationAndReleaseMembers(organizationId, new Date());
+	await repo.softDeleteOrganization(organizationId, new Date());
 
 	return { success: true };
 }

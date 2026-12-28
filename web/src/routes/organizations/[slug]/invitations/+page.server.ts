@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { and, eq, isNull } from 'drizzle-orm';
-import { organization, user } from '#lib/server/db/schema.js';
+import { organization } from '#lib/server/db/schema.js';
+import { getActiveMembership } from '#lib/server/services/organization-membership.js';
 import { canManageMembers, validateEmail, validateMemberRole } from '#lib/members.js';
 import { getRuntimeEnvironment } from '#lib/server/runtime-environment.js';
 import { sendOrganizationInvitationEmail } from '#lib/server/invitation-email.js';
@@ -26,7 +27,7 @@ const CREATION_FAILURES: Record<
 		status: 400,
 		message: 'メールアドレスの確認が完了していないユーザーは招待できません'
 	},
-	'already-affiliated': { status: 409, message: 'このユーザーは既に組織に所属しています' },
+	'already-affiliated': { status: 409, message: 'このユーザーは既にこの組織に所属しています' },
 	duplicate: { status: 409, message: 'このメールアドレスには既に招待を送っています' }
 };
 
@@ -41,17 +42,11 @@ async function resolveManagedOrganization(locals: App.Locals, slug: string) {
 		.where(and(eq(organization.slug, slug), isNull(organization.deletedAt)));
 	if (!currentOrganization) return { session, organization: null, currentUser: null };
 
-	const [currentUser] = await locals.db
-		.select({ id: user.id, role: user.role })
-		.from(user)
-		.where(
-			and(
-				eq(user.authUserId, session.uid),
-				eq(user.organizationId, currentOrganization.id),
-				isNull(user.deletedAt)
-			)
-		);
-	return { session, organization: currentOrganization, currentUser: currentUser ?? null };
+	const currentUser = await getActiveMembership(locals.db, {
+		authUserId: session.uid,
+		organizationId: currentOrganization.id
+	});
+	return { session, organization: currentOrganization, currentUser };
 }
 
 export const load: PageServerLoad = async ({ params, locals, url }) => {

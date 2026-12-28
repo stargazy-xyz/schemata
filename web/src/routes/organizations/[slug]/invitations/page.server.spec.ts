@@ -4,7 +4,13 @@ import { getPlatformProxy } from 'wrangler';
 import { eq } from 'drizzle-orm';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
 import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
-import { authUser, organization, organizationInvitation, user } from '#lib/server/db/schema.js';
+import {
+	authUser,
+	organization,
+	organizationInvitation,
+	organizationMember,
+	user
+} from '#lib/server/db/schema.js';
 import { actions, load } from './+page.server';
 
 // ロール別の許可・拒否は services/organization-invitation.spec.ts が網羅しているため、
@@ -56,20 +62,39 @@ describe('organization invitation management route boundaries with local D1', ()
 			createdAt: new Date(),
 			updatedAt: new Date()
 		});
-		await db.insert(user).values({
-			name: 'Owner',
-			email,
-			userType: 'corporate',
-			role: 'owner',
-			organizationId: createdOrganization.id,
-			authUserId
-		});
+		const [owner] = await db
+			.insert(user)
+			.values({ name: 'Owner', email, userType: 'corporate', authUserId })
+			.returning({ id: user.id });
+		await db
+			.insert(organizationMember)
+			.values({ organizationId: createdOrganization.id, userId: owner.id, role: 'owner' });
 		return {
+			ownerId: owner.id,
 			id: createdOrganization.id,
 			slug,
 			ownerAuthUserId: authUserId,
 			ownerSession: { uid: authUserId, email }
 		};
+	}
+
+	async function createVerifiedUser(label: string) {
+		sequence += 1;
+		const authUserId = `invitation-route-${label}-${sequence}-auth`;
+		const email = `invitation-route-${label}-${sequence}@example.test`;
+		await db.insert(authUser).values({
+			id: authUserId,
+			name: authUserId,
+			email,
+			emailVerified: true,
+			createdAt: new Date(),
+			updatedAt: new Date()
+		});
+		const [created] = await db
+			.insert(user)
+			.values({ name: label, email, userType: 'corporate', authUserId })
+			.returning({ id: user.id });
+		return { id: created.id, email };
 	}
 
 	function pageUrl(slug: string) {
@@ -176,6 +201,83 @@ describe('organization invitation management route boundaries with local D1', ()
 				expect(result).toMatchObject({ status: 400, data: { error: '無効な招待IDです' } });
 			}
 		);
+	});
+
+	describe('organization scope', () => {
+		it('rejects the owner of another organization on the load and actions', async () => {
+			const org = await createOrganizationWithOwner();
+			const otherOrg = await createOrganizationWithOwner();
+
+			await expect(load(loadEvent(otherOrg.ownerSession, org.slug))).rejects.toMatchObject({
+				status: 403
+			});
+			expect(
+				await actions.create(
+					actionEvent(otherOrg.ownerSession, org.slug, {
+						email: 'invitee@example.test',
+						role: 'member'
+					})
+				)
+			).toMatchObject({ status: 403 });
+			expect(await countInvitations(org.id)).toBe(0);
+		});
+
+		it('lets an owner of several organizations invite in each of them', async () => {
+			const org = await createOrganizationWithOwner();
+			const otherOrg = await createOrganizationWithOwner();
+			await db
+				.insert(organizationMember)
+				.values({ organizationId: otherOrg.id, userId: org.ownerId, role: 'member' });
+
+			await expect(load(loadEvent(org.ownerSession, org.slug))).resolves.toBeDefined();
+			// Their role in the other organization is only member, so it grants no invitation right there.
+			expect(
+				await actions.create(
+					actionEvent(org.ownerSession, otherOrg.slug, {
+						email: 'invitee@example.test',
+						role: 'member'
+					})
+				)
+			).toMatchObject({ status: 403 });
+		});
+
+		it('rejects inviting a user who already belongs to this organization', async () => {
+			const org = await createOrganizationWithOwner();
+			const otherOrg = await createOrganizationWithOwner();
+			const member = await createVerifiedUser('existing-member');
+			await db
+				.insert(organizationMember)
+				.values({ organizationId: org.id, userId: member.id, role: 'member' });
+			await db
+				.insert(organizationMember)
+				.values({ organizationId: otherOrg.id, userId: member.id, role: 'member' });
+
+			const result = await actions.create(
+				actionEvent(org.ownerSession, org.slug, { email: member.email, role: 'member' })
+			);
+
+			expect(result).toMatchObject({
+				status: 409,
+				data: { error: 'このユーザーは既にこの組織に所属しています' }
+			});
+			expect(await countInvitations(org.id)).toBe(0);
+		});
+
+		it('invites a user who belongs only to another organization', async () => {
+			const org = await createOrganizationWithOwner();
+			const otherOrg = await createOrganizationWithOwner();
+			const member = await createVerifiedUser('other-org-member');
+			await db
+				.insert(organizationMember)
+				.values({ organizationId: otherOrg.id, userId: member.id, role: 'member' });
+
+			const result = await actions.create(
+				actionEvent(org.ownerSession, org.slug, { email: member.email, role: 'member' })
+			);
+
+			expect(result).not.toMatchObject({ status: expect.any(Number) });
+			expect(await countInvitations(org.id)).toBe(1);
+		});
 	});
 
 	describe('removed executor', () => {

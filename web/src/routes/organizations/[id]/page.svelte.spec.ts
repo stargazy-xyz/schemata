@@ -18,7 +18,7 @@ function renderAsOwner() {
 				deletedAt: null
 			},
 			members: [],
-			currentUser: { id: 1, role: 'owner', organizationId: 1 }
+			currentUser: { id: 1, role: 'owner' }
 		},
 		form: null
 	};
