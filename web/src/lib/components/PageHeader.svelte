@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import type { Snippet } from 'svelte';
 	import { ChevronRight } from '@lucide/svelte';
 
@@ -20,7 +21,7 @@
 <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
 	<div class="min-w-0">
 		{#if breadcrumbs.length > 0}
-			<nav aria-label="パンくずリスト" class="mb-2">
+			<nav aria-label={m.common_breadcrumb()} class="mb-2">
 				<ol class="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
 					{#each breadcrumbs as crumb (crumb.href)}
 						<li class="flex items-center gap-1">

@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { fail, redirect } from '@sveltejs/kit';
 import { and, eq, isNull } from 'drizzle-orm';
 import { organization } from '#lib/server/db/schema.js';
@@ -22,13 +23,13 @@ export const actions: Actions = {
 	default: async ({ request, locals, cookies }) => {
 		const session = locals.session;
 		if (!session?.uid || !session.email) {
-			return fail(401, { name: '', slug: '', error: '認証が必要です' });
+			return fail(401, { name: '', slug: '', error: m.common_error_auth_required() });
 		}
 		if (!session.emailVerified) {
 			return fail(403, {
 				name: '',
 				slug: '',
-				error: '組織を作成するには、登録メール宛てのログインリンクで確認してください。'
+				error: m.signup_org_error_link()
 			});
 		}
 
@@ -37,7 +38,11 @@ export const actions: Actions = {
 		const slug = data.get('slug');
 
 		if (!name || typeof name !== 'string' || name.trim() === '') {
-			return fail(400, { name: name ?? '', slug: slug ?? '', error: '組織名を入力してください' });
+			return fail(400, {
+				name: name ?? '',
+				slug: slug ?? '',
+				error: m.signup_org_error_name_required()
+			});
 		}
 
 		const nameError = organizationNameError(name);
@@ -47,7 +52,7 @@ export const actions: Actions = {
 			return fail(400, {
 				name: name,
 				slug: slug ?? '',
-				error: 'スラッグを入力してください'
+				error: m.signup_org_error_slug_required()
 			});
 		}
 
@@ -55,7 +60,7 @@ export const actions: Actions = {
 			return fail(400, {
 				name: name,
 				slug: slug,
-				error: 'スラッグは半角英数字とハイフンのみ使用できます'
+				error: m.signup_org_error_slug_format()
 			});
 		}
 
@@ -70,7 +75,7 @@ export const actions: Actions = {
 				return fail(409, {
 					name: name,
 					slug: slug,
-					error: 'このスラッグは既に使用されています'
+					error: m.signup_org_error_slug_taken()
 				});
 			}
 
@@ -91,7 +96,7 @@ export const actions: Actions = {
 			return fail(500, {
 				name: name,
 				slug: slug,
-				error: '組織情報の確認に失敗しました'
+				error: m.signup_org_error_failed()
 			});
 		}
 

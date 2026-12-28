@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { eq, and, exists, isNull, ne, or } from 'drizzle-orm';
 import {
 	authUser,
@@ -170,17 +171,17 @@ export async function deleteOrganization(
 	// Check that the organization exists and is not deleted
 	const org = await repo.findOrganizationById(organizationId);
 	if (!org) {
-		return { success: false, error: '組織が見つかりません' };
+		return { success: false, error: m.organizations_error_not_found() };
 	}
 
 	// Check requesting user's role
 	const requestingUser = await repo.findUserInOrganization(requestingUserId, organizationId);
 	if (!requestingUser) {
-		return { success: false, error: '権限がありません' };
+		return { success: false, error: m.organizations_error_no_permission() };
 	}
 
 	if (!canDeleteOrganization(requestingUser.role)) {
-		return { success: false, error: '組織を削除する権限がありません' };
+		return { success: false, error: m.organizations_error_no_delete_permission() };
 	}
 
 	await repo.softDeleteOrganization(organizationId, new Date());

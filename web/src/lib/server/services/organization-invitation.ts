@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { and, asc, count, eq, exists, gt, isNull, lte, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { canInviteWithRole, type MemberRole } from '#lib/members.js';
@@ -23,7 +24,8 @@ export const INVITATION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
  */
 export const INVITATION_ATTEMPT_LIMIT = 20;
 export const INVITATION_ATTEMPT_WINDOW_MS = 24 * 60 * 60 * 1000;
-export const INVITATION_ATTEMPT_LIMIT_ERROR = `招待とメンバー追加は、失敗したものも含めて、組織ごと・利用者ごとに直近24時間で合わせて${INVITATION_ATTEMPT_LIMIT}回までです。時間をおいてからやり直してください`;
+export const invitationAttemptLimitError = () =>
+	m.organizations_invitation_limit({ limit: INVITATION_ATTEMPT_LIMIT });
 
 export type InvitationCreationResult =
 	| { ok: true; invitationId: number; email: string }

@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { and, eq, isNull } from 'drizzle-orm';
 import { organization } from '#lib/server/db/schema.js';
@@ -7,34 +8,33 @@ import { getRuntimeEnvironment } from '#lib/server/runtime-environment.js';
 import { sendOrganizationInvitationEmail } from '#lib/server/invitation-email.js';
 import {
 	createOrganizationInvitation,
-	INVITATION_ATTEMPT_LIMIT_ERROR,
+	invitationAttemptLimitError,
 	listOrganizationPendingInvitations,
 	revokeOrganizationInvitation,
 	type InvitationCreationResult
 } from '#lib/server/services/organization-invitation.js';
 import type { Actions, PageServerLoad } from './$types';
 
-const CREATION_FAILURES: Record<
+const creationFailures = (): Record<
 	Extract<InvitationCreationResult, { ok: false }>['reason'],
 	{ status: number; message: string }
-> = {
-	'role-not-allowed': { status: 403, message: 'この権限で招待する権限がありません' },
+> => ({
+	'role-not-allowed': { status: 403, message: m.invitations_org_error_role_not_allowed() },
 	'user-not-found': {
 		status: 404,
-		message:
-			'このメールアドレスのユーザーは登録されていません。未登録の方はメンバー管理から追加してください'
+		message: m.invitations_org_error_user_not_found()
 	},
 	'email-unverified': {
 		status: 400,
-		message: 'メールアドレスの確認が完了していないユーザーは招待できません'
+		message: m.invitations_org_error_email_unverified()
 	},
-	'already-affiliated': { status: 409, message: 'このユーザーは既にこの組織に所属しています' },
-	duplicate: { status: 409, message: 'このメールアドレスには既に招待を送っています' },
+	'already-affiliated': { status: 409, message: m.invitations_org_error_already_affiliated() },
+	duplicate: { status: 409, message: m.invitations_org_error_duplicate() },
 	'rate-limited': {
 		status: 429,
-		message: INVITATION_ATTEMPT_LIMIT_ERROR
+		message: invitationAttemptLimitError()
 	}
-};
+});
 
 /** The organization and the signed-in user's membership in it, or null when either is missing. */
 async function resolveManagedOrganization(locals: App.Locals, slug: string) {
@@ -60,14 +60,14 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		const returnTo = encodeURIComponent(url.pathname + url.search);
 		throw redirect(303, `/login?returnTo=${returnTo}`);
 	}
-	if (!resolved.organization) throw error(404, '組織が見つかりません');
+	if (!resolved.organization) throw error(404, m.organizations_error_not_found());
 	const currentUser = resolved.currentUser;
 	if (
 		!currentUser ||
 		!validateMemberRole(currentUser.role) ||
 		!canManageMembers(currentUser.role)
 	) {
-		throw error(403, '招待を管理する権限がありません');
+		throw error(403, m.invitations_org_error_no_manage());
 	}
 
 	const invitations = await listOrganizationPendingInvitations(locals.db, {
@@ -84,25 +84,25 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 export const actions: Actions = {
 	create: async ({ request, params, locals }) => {
 		const resolved = await resolveManagedOrganization(locals, params.slug);
-		if (!resolved.session) return fail(401, { error: '認証が必要です' });
-		if (!resolved.organization) return fail(404, { error: '組織が見つかりません' });
+		if (!resolved.session) return fail(401, { error: m.common_error_auth_required() });
+		if (!resolved.organization) return fail(404, { error: m.organizations_error_not_found() });
 		const currentUser = resolved.currentUser;
 		if (
 			!currentUser ||
 			!validateMemberRole(currentUser.role) ||
 			!canManageMembers(currentUser.role)
 		) {
-			return fail(403, { error: '招待を管理する権限がありません' });
+			return fail(403, { error: m.invitations_org_error_no_manage() });
 		}
 
 		const data = await request.formData();
 		const email = data.get('email');
 		const role = data.get('role');
 		if (typeof email !== 'string' || !validateEmail(email)) {
-			return fail(400, { error: '有効なメールアドレスを入力してください' });
+			return fail(400, { error: m.members_error_email_invalid() });
 		}
 		if (typeof role !== 'string' || !validateMemberRole(role)) {
-			return fail(400, { error: '無効な権限です' });
+			return fail(400, { error: m.members_error_invalid_role() });
 		}
 
 		const result = await createOrganizationInvitation(locals.db, {
@@ -113,7 +113,7 @@ export const actions: Actions = {
 			now: new Date()
 		});
 		if (!result.ok) {
-			const failure = CREATION_FAILURES[result.reason];
+			const failure = creationFailures()[result.reason];
 			return fail(failure.status, { error: failure.message });
 		}
 
@@ -126,21 +126,21 @@ export const actions: Actions = {
 
 	revoke: async ({ request, params, locals }) => {
 		const resolved = await resolveManagedOrganization(locals, params.slug);
-		if (!resolved.session) return fail(401, { error: '認証が必要です' });
-		if (!resolved.organization) return fail(404, { error: '組織が見つかりません' });
+		if (!resolved.session) return fail(401, { error: m.common_error_auth_required() });
+		if (!resolved.organization) return fail(404, { error: m.organizations_error_not_found() });
 		const currentUser = resolved.currentUser;
 		if (
 			!currentUser ||
 			!validateMemberRole(currentUser.role) ||
 			!canManageMembers(currentUser.role)
 		) {
-			return fail(403, { error: '招待を管理する権限がありません' });
+			return fail(403, { error: m.invitations_org_error_no_manage() });
 		}
 
 		const data = await request.formData();
 		const invitationId = Number(data.get('invitationId'));
 		if (!Number.isInteger(invitationId) || invitationId <= 0) {
-			return fail(400, { error: '無効な招待IDです' });
+			return fail(400, { error: m.invitations_error_invalid_id() });
 		}
 
 		const revoked = await revokeOrganizationInvitation(locals.db, {
@@ -148,7 +148,7 @@ export const actions: Actions = {
 			invitationId,
 			now: new Date()
 		});
-		if (!revoked) return fail(404, { error: '招待が見つかりません' });
+		if (!revoked) return fail(404, { error: m.invitations_org_error_not_found() });
 		return { success: true, result: 'revoked' as const };
 	}
 };

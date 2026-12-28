@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { enhance } from '$app/forms';
 	import { formatJapanDate, memberRoleLabel } from '#lib/members.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -11,7 +12,7 @@
 </script>
 
 <main class="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
-	<PageHeader title="組織への招待" description="あなた宛ての組織への招待を確認します。" />
+	<PageHeader title={m.invitations_title()} description={m.invitations_description()} />
 
 	<div class="mt-8 space-y-6">
 		{#if form?.error}
@@ -20,7 +21,7 @@
 			</Alert>
 		{:else if form?.success}
 			<Alert variant="success">
-				<AlertDescription>招待を辞退しました</AlertDescription>
+				<AlertDescription>{m.invitations_declined()}</AlertDescription>
 			</Alert>
 		{/if}
 
@@ -33,7 +34,7 @@
 				>
 					<Mail class="size-5" aria-hidden="true" />
 				</span>
-				<p class="mt-4 text-sm text-muted-foreground">届いている招待はありません</p>
+				<p class="mt-4 text-sm text-muted-foreground">{m.invitations_empty()}</p>
 			</div>
 		{:else}
 			<Card class="overflow-hidden">
@@ -48,13 +49,15 @@
 							<div class="min-w-0 flex-1">
 								<p class="truncate font-medium">{invitation.organizationName}</p>
 								<p class="text-xs text-muted-foreground">
-									{invitation.invitedByName} さんから{memberRoleLabel(invitation.role)}として招待 ・
-									有効期限
+									{m.invitations_invited_by({
+										inviter: invitation.invitedByName,
+										role: memberRoleLabel(invitation.role)
+									})}
 									{formatJapanDate(invitation.expiresAt)}
 								</p>
 								{#if invitation.alreadyMember}
 									<p class="text-xs text-muted-foreground">
-										既にこの組織に所属しているため、承諾できません。辞退のみできます。
+										{m.invitations_already_member()}
 									</p>
 								{/if}
 							</div>
@@ -65,9 +68,11 @@
 										type="submit"
 										variant="outline"
 										size="sm"
-										aria-label="{invitation.organizationName}への招待を辞退する"
+										aria-label={m.invitations_decline_label({
+											organization: invitation.organizationName
+										})}
 									>
-										辞退
+										{m.invitations_decline()}
 									</Button>
 								</form>
 								{#if !invitation.alreadyMember}
@@ -76,9 +81,11 @@
 										<Button
 											type="submit"
 											size="sm"
-											aria-label="{invitation.organizationName}への招待を承諾する"
+											aria-label={m.invitations_accept_label({
+												organization: invitation.organizationName
+											})}
 										>
-											承諾
+											{m.invitations_accept()}
 										</Button>
 									</form>
 								{/if}

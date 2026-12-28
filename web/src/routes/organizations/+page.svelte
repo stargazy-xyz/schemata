@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card } from '#lib/components/ui/card/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
@@ -10,9 +11,11 @@
 </script>
 
 <main class="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
-	<PageHeader title="組織一覧" description="所属している組織とメンバーを管理します。">
+	<PageHeader title={m.organizations_title()} description={m.organizations_description()}>
 		{#snippet actions()}
-			<Button href="/organizations/new"><Plus aria-hidden="true" />組織を作成</Button>
+			<Button href="/organizations/new">
+				<Plus aria-hidden="true" />{m.organizations_create()}
+			</Button>
 		{/snippet}
 	</PageHeader>
 
@@ -20,8 +23,10 @@
 		{#if data.pendingInvitationCount > 0}
 			<Alert>
 				<AlertDescription>
-					組織への招待が届いています（{data.pendingInvitationCount}件）。
-					<a href="/invitations" class="font-medium underline underline-offset-4">招待を確認する</a>
+					{m.organizations_pending_invitations({ count: data.pendingInvitationCount })}
+					<a href="/invitations" class="font-medium underline underline-offset-4">
+						{m.organizations_review_invitations()}
+					</a>
 				</AlertDescription>
 			</Alert>
 		{/if}
@@ -34,12 +39,12 @@
 				>
 					<Building2 class="size-5" aria-hidden="true" />
 				</span>
-				<h2 class="mt-4 text-sm font-semibold">組織がまだありません</h2>
+				<h2 class="mt-4 text-sm font-semibold">{m.organizations_empty_title()}</h2>
 				<p class="mt-1 text-sm text-muted-foreground">
-					組織を作成すると、メンバーとプロジェクトを共有できます。
+					{m.organizations_empty_description()}
 				</p>
 				<Button class="mt-5" href="/organizations/new">
-					<Plus aria-hidden="true" />最初の組織を作成
+					<Plus aria-hidden="true" />{m.organizations_create_first()}
 				</Button>
 			</div>
 		{:else}
@@ -59,7 +64,7 @@
 								</p>
 							</div>
 							<Button href="/organizations/{org.slug}/members" variant="outline" size="sm">
-								<Users aria-hidden="true" />メンバー管理
+								<Users aria-hidden="true" />{m.organizations_manage_members()}
 							</Button>
 						</li>
 					{/each}

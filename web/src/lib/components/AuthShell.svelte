@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import AppLogo from './AppLogo.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
+	import LocaleSwitcher from './LocaleSwitcher.svelte';
 
 	interface Props {
 		title: string;
@@ -21,7 +22,10 @@
 			<AppLogo />
 			DBML Editor
 		</span>
-		<ThemeToggle />
+		<div class="flex items-center gap-1">
+			<LocaleSwitcher />
+			<ThemeToggle />
+		</div>
 	</header>
 	<main class="flex flex-1 items-center justify-center px-4 pt-4 pb-16">
 		<div class="w-full {wide ? 'max-w-2xl' : 'max-w-sm'}">

@@ -19,6 +19,7 @@ export default defineConfig({
 		paraglideVitePlugin({
 			project: './project.inlang',
 			outdir: './src/lib/paraglide',
+			strategy: ['cookie', 'preferredLanguage', 'baseLocale'],
 			emitTsDeclarations: true
 		})
 	],
@@ -41,6 +42,7 @@ export default defineConfig({
 							}
 						]
 					},
+					setupFiles: ['./src/vitest-setup-client.ts'],
 					include: ['src/**/*.svelte.{test,spec}.{js,ts}'],
 					exclude: ['src/lib/server/**']
 				}

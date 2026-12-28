@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
@@ -45,12 +47,12 @@
 <main class="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
 	{#snippet createAction()}
 		<Button id="create-project" class="max-md:min-h-11" onclick={() => toggleCreation(true)}>
-			<Plus aria-hidden="true" />新規プロジェクト
+			<Plus aria-hidden="true" />{m.projects_new()}
 		</Button>
 	{/snippet}
 	<PageHeader
-		title="プロジェクト一覧"
-		description="{data.user.name}さんのプロジェクト"
+		title={m.projects_title()}
+		description={m.projects_description({ name: data.user.name })}
 		actions={hasProjects && !showForm ? createAction : undefined}
 	/>
 
@@ -63,8 +65,8 @@
 		{#if showForm}
 			<Card>
 				<CardHeader class="pb-4">
-					<CardTitle class="text-base">新規プロジェクト</CardTitle>
-					<CardDescription>プロジェクト名を入力して作成します。</CardDescription>
+					<CardTitle class="text-base">{m.projects_new()}</CardTitle>
+					<CardDescription>{m.projects_create_hint()}</CardDescription>
 				</CardHeader>
 				<CardContent class="pt-0">
 					{#if form?.error}
@@ -79,7 +81,7 @@
 						class="flex flex-col gap-3 sm:flex-row sm:items-end"
 					>
 						<div class="flex-1 space-y-1.5">
-							<Label for="project-name">プロジェクト名</Label>
+							<Label for="project-name">{m.projects_name_label()}</Label>
 							<Input
 								id="project-name"
 								class="max-md:min-h-11 max-md:text-base"
@@ -88,18 +90,18 @@
 								value={projectName}
 								oninput={(e) => (projectName = (e.target as HTMLInputElement).value)}
 								required
-								placeholder="例: マイプロジェクト"
+								placeholder={m.projects_name_placeholder()}
 							/>
 						</div>
 						<div class="flex gap-2">
-							<Button type="submit" class="max-md:min-h-11">作成</Button>
+							<Button type="submit" class="max-md:min-h-11">{m.projects_create()}</Button>
 							<Button
 								type="button"
 								variant="outline"
 								class="max-md:min-h-11"
 								onclick={() => toggleCreation(false)}
 							>
-								キャンセル
+								{m.common_cancel()}
 							</Button>
 						</div>
 					</form>
@@ -116,16 +118,16 @@
 				>
 					<FolderOpen class="size-5" aria-hidden="true" />
 				</span>
-				<h2 class="mt-4 text-sm font-semibold">プロジェクトがまだありません</h2>
+				<h2 class="mt-4 text-sm font-semibold">{m.projects_empty_title()}</h2>
 				<p class="mt-1 text-sm text-muted-foreground">
-					DBMLでスキーマを設計するプロジェクトを作成しましょう。
+					{m.projects_empty_description()}
 				</p>
 				<Button
 					id="create-project"
 					class="mt-5 max-md:min-h-11"
 					onclick={() => toggleCreation(true)}
 				>
-					<Plus aria-hidden="true" />最初のプロジェクトを作成
+					<Plus aria-hidden="true" />{m.projects_create_first()}
 				</Button>
 			</div>
 		{:else if hasProjects}
@@ -144,7 +146,9 @@
 							<span class="min-w-0 flex-1 pr-8">
 								<span class="block truncate font-medium">{proj.name}</span>
 								<span class="mt-1 block text-xs text-muted-foreground">
-									作成日: {new Date(proj.createdAt).toLocaleDateString('ja-JP')}
+									{m.projects_created_on({
+										date: new Date(proj.createdAt).toLocaleDateString(getLocale())
+									})}
 								</span>
 							</span>
 						</a>
@@ -153,7 +157,7 @@
 							variant="ghost"
 							size="icon"
 							class="absolute top-2 right-2 text-muted-foreground hover:text-destructive max-md:size-11"
-							aria-label="{proj.name}を削除"
+							aria-label={m.projects_delete_label({ name: proj.name })}
 							onclick={() => ((deleteError = ''), (deleteTarget = proj))}
 						>
 							<Trash2 aria-hidden="true" />
@@ -165,7 +169,9 @@
 
 		{#if data.sharedProjects.length > 0}
 			<section aria-labelledby="shared-projects-title" class="space-y-3">
-				<h2 id="shared-projects-title" class="text-sm font-semibold">共有されたプロジェクト</h2>
+				<h2 id="shared-projects-title" class="text-sm font-semibold">
+					{m.projects_shared_title()}
+				</h2>
 				<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 					{#each data.sharedProjects as shared (shared.id)}
 						<li>
@@ -181,9 +187,9 @@
 								<span class="min-w-0 flex-1">
 									<span class="block truncate font-medium">{shared.name}</span>
 									<span class="mt-1 block text-xs text-muted-foreground">
-										{shared.ownerName}さんが共有（{shared.permission === 'edit'
-											? '編集可'
-											: '閲覧のみ'}）
+										{shared.permission === 'edit'
+											? m.projects_shared_by_edit({ owner: shared.ownerName })
+											: m.projects_shared_by_view({ owner: shared.ownerName })}
 									</span>
 								</span>
 							</a>

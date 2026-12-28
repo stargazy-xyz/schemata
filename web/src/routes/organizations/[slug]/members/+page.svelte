@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { enhance } from '$app/forms';
 	import {
 		canManageMembers,
@@ -63,11 +64,11 @@
 	function roleLabel(role: string): string {
 		switch (role) {
 			case 'owner':
-				return 'オーナー';
+				return m.members_role_owner();
 			case 'admin':
-				return '管理者';
+				return m.members_role_admin();
 			case 'member':
-				return 'メンバー';
+				return m.members_role_member();
 			default:
 				return role;
 		}
@@ -76,19 +77,19 @@
 
 <main class="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6">
 	<PageHeader
-		title="{data.org?.name ?? '組織'} - メンバー管理"
-		description="組織のメンバーと権限を管理します。"
-		breadcrumbs={[{ href: '/organizations', label: '組織一覧' }]}
+		title={m.members_title({ organization: data.org?.name ?? m.members_default_org() })}
+		description={m.members_description()}
+		breadcrumbs={[{ href: '/organizations', label: m.organizations_title() }]}
 	>
 		{#snippet actions()}
 			{#if data.org && isManager}
 				<Button href="/organizations/{data.org.slug}/invitations" variant="outline">
-					<MailPlus aria-hidden="true" />招待
+					<MailPlus aria-hidden="true" />{m.members_invite()}
 				</Button>
 			{/if}
 			{#if data.org && isManager && !showAddForm}
 				<Button type="button" data-testid="add-member-button" onclick={() => (showAddForm = true)}>
-					<UserPlus aria-hidden="true" />メンバーを追加
+					<UserPlus aria-hidden="true" />{m.members_add()}
 				</Button>
 			{/if}
 		{/snippet}
@@ -109,7 +110,7 @@
 
 		{#if form?.success}
 			<Alert variant="success">
-				<AlertDescription>操作が完了しました</AlertDescription>
+				<AlertDescription>{m.members_action_done()}</AlertDescription>
 			</Alert>
 		{/if}
 
@@ -117,7 +118,7 @@
 			{#if isManager && showAddForm}
 				<Card data-testid="add-member-form">
 					<CardHeader>
-						<CardTitle class="text-base">メンバーを追加</CardTitle>
+						<CardTitle class="text-base">{m.members_add()}</CardTitle>
 					</CardHeader>
 					<CardContent class="pt-0">
 						<form
@@ -133,7 +134,9 @@
 						>
 							<div class="grid gap-4 sm:grid-cols-2">
 								<div class="space-y-1.5">
-									<Label for="name">名前 <span class="text-destructive">*</span></Label>
+									<Label for="name">
+										{m.members_name_label()} <span class="text-destructive">*</span>
+									</Label>
 									<Input
 										id="name"
 										name="name"
@@ -141,12 +144,14 @@
 										value={newName}
 										oninput={(e) => (newName = (e.target as HTMLInputElement).value)}
 										required
-										placeholder="例: 田中太郎"
+										placeholder={m.signup_name_placeholder()}
 									/>
 								</div>
 
 								<div class="space-y-1.5">
-									<Label for="email">メールアドレス <span class="text-destructive">*</span></Label>
+									<Label for="email">
+										{m.common_email_label()} <span class="text-destructive">*</span>
+									</Label>
 									<Input
 										id="email"
 										name="email"
@@ -154,13 +159,13 @@
 										value={newEmail}
 										oninput={(e) => (newEmail = (e.target as HTMLInputElement).value)}
 										required
-										placeholder="例: tanaka@example.com"
+										placeholder={m.members_email_placeholder()}
 									/>
 								</div>
 							</div>
 
 							<div class="space-y-1.5">
-								<Label for="role">権限</Label>
+								<Label for="role">{m.members_role_label()}</Label>
 								<select
 									id="role"
 									name="role"
@@ -168,22 +173,22 @@
 									aria-describedby="role-help"
 									class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 								>
-									<option value="member">メンバー</option>
-									<option value="admin" disabled>管理者（メール確認後に設定）</option>
+									<option value="member">{m.members_role_member()}</option>
+									<option value="admin" disabled>{m.members_role_admin_pending()}</option>
 									{#if currentUserRole === 'owner'}
-										<option value="owner" disabled>オーナー（メール確認後に設定）</option>
+										<option value="owner" disabled>{m.members_role_owner_pending()}</option>
 									{/if}
 								</select>
 								<p id="role-help" class="text-xs text-muted-foreground">
-									管理者・オーナー権限は、招待先がメールを確認した後に設定できます。
+									{m.members_role_help()}
 								</p>
 							</div>
 
 							<div class="flex justify-end gap-2 border-t border-border pt-4">
 								<Button type="button" variant="outline" onclick={() => (showAddForm = false)}>
-									キャンセル
+									{m.common_cancel()}
 								</Button>
-								<Button type="submit">追加</Button>
+								<Button type="submit">{m.members_add_submit()}</Button>
 							</div>
 						</form>
 					</CardContent>
@@ -199,18 +204,18 @@
 					>
 						<Users class="size-5" aria-hidden="true" />
 					</span>
-					<p class="mt-4 text-sm text-muted-foreground">メンバーがいません</p>
+					<p class="mt-4 text-sm text-muted-foreground">{m.members_empty()}</p>
 				</div>
 			{:else}
 				<Card class="overflow-hidden">
 					<Table data-testid="members-table">
 						<TableHeader>
 							<TableRow>
-								<TableHead class="px-5">名前</TableHead>
-								<TableHead class="px-5">メールアドレス</TableHead>
-								<TableHead class="px-5">権限</TableHead>
+								<TableHead class="px-5">{m.members_name_label()}</TableHead>
+								<TableHead class="px-5">{m.common_email_label()}</TableHead>
+								<TableHead class="px-5">{m.members_role_label()}</TableHead>
 								{#if isManager}
-									<TableHead class="px-5 text-right">操作</TableHead>
+									<TableHead class="px-5 text-right">{m.members_column_actions()}</TableHead>
 								{/if}
 							</TableRow>
 						</TableHeader>
@@ -220,7 +225,9 @@
 									<TableCell class="px-5 py-3 font-medium">
 										{member.name}
 										{#if member.id === data.currentUser?.id}
-											<span class="ml-1 text-xs font-normal text-muted-foreground">(自分)</span>
+											<span class="ml-1 text-xs font-normal text-muted-foreground">
+												{m.members_self()}
+											</span>
 										{/if}
 									</TableCell>
 									<TableCell class="px-5 py-3 text-muted-foreground">
@@ -246,16 +253,16 @@
 												<input type="hidden" name="targetUserId" value={member.id} />
 												<select
 													name="role"
-													aria-label="{member.name}の権限"
+													aria-label={m.members_role_of({ name: member.name })}
 													data-testid="role-select-{member.id}"
 													value={member.role}
 													onchange={(e) => e.currentTarget.form?.requestSubmit()}
 													class="h-8 min-w-28 rounded-md border border-input bg-background pr-8 pl-2.5 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 												>
-													<option value="member">メンバー</option>
-													<option value="admin">管理者</option>
+													<option value="member">{m.members_role_member()}</option>
+													<option value="admin">{m.members_role_admin()}</option>
 													{#if currentUserRole === 'owner'}
-														<option value="owner">オーナー</option>
+														<option value="owner">{m.members_role_owner()}</option>
 													{/if}
 												</select>
 											</form>
@@ -283,7 +290,7 @@
 														data-testid="remove-member-{member.id}"
 														class="text-destructive hover:bg-destructive/10 hover:text-destructive"
 													>
-														削除
+														{m.members_remove()}
 													</Button>
 												</form>
 											{/if}
@@ -299,16 +306,16 @@
 			{#if currentUserRole === 'owner'}
 				<Card class="border-destructive/30" data-testid="delete-organization">
 					<CardHeader>
-						<CardTitle class="text-base text-destructive">組織の削除</CardTitle>
+						<CardTitle class="text-base text-destructive">{m.members_delete_org_title()}</CardTitle>
 						<CardDescription>
-							この操作は元に戻せません。所属メンバー全員の個人プロジェクトもすべて削除されます。
+							{m.members_delete_org_warning()}
 						</CardDescription>
 					</CardHeader>
 					<CardContent class="pt-0">
 						<form method="POST" action="?/delete" class="flex flex-col gap-3">
 							<div class="space-y-2">
 								<Label for="delete-confirmation">
-									確認のため組織名「{data.org.name}」を入力してください
+									{m.members_delete_org_confirm({ name: data.org.name })}
 								</Label>
 								<Input
 									id="delete-confirmation"
@@ -319,7 +326,7 @@
 								/>
 							</div>
 							<Button type="submit" variant="destructive" class="self-start" disabled={!canDelete}>
-								組織を削除
+								{m.members_delete_org()}
 							</Button>
 						</form>
 					</CardContent>

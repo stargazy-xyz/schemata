@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { redirect } from '@sveltejs/kit';
 import { getProviderAvailability } from '../../auth';
 import { user, normalizedUserEmail } from '#lib/server/db/schema.js';
@@ -46,7 +47,7 @@ export const load: PageServerLoad = async (event) => {
 		),
 		error:
 			url.searchParams.get('error') === 'email-verification'
-				? 'メール確認が必要です。確認リンクを送信してください。'
+				? m.signup_error_email_verification()
 				: undefined,
 		requiresMagicLink
 	};

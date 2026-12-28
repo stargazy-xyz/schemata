@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent } from '#lib/components/ui/card/index.js';
 	import { Alert, AlertDescription } from '#lib/components/ui/alert/index.js';
@@ -31,21 +32,19 @@
 			});
 			if (result.error) throw new Error('link_failed');
 		} catch {
-			errorMessage = 'ログイン方法を連携できませんでした。時間をおいて再度お試しください。';
+			errorMessage = m.callback_link_failed();
 			loading = false;
 		}
 	}
 </script>
 
 <svelte:head>
-	<title>メール確認完了 | DBML Editor</title>
+	<title>{m.callback_page_title()}</title>
 </svelte:head>
 
 <AuthShell
-	title={data.linked ? 'ログイン方法を連携しました' : 'メールアドレスを確認しました'}
-	description={data.linked
-		? '今後は連携した方法でもログインできます。'
-		: '登録メールアドレスの所有を確認しました。'}
+	title={data.linked ? m.callback_title_linked() : m.callback_title_verified()}
+	description={data.linked ? m.callback_description_linked() : m.callback_description_verified()}
 >
 	<Card>
 		<CardContent class="space-y-4 p-6">
@@ -61,7 +60,7 @@
 			{/if}
 			{#if !data.linked && (googleReady || microsoftReady)}
 				<p class="text-sm text-muted-foreground">
-					GoogleまたはMicrosoftを追加する場合は、ここから明示的に連携してください。
+					{m.callback_link_hint()}
 				</p>
 				<div class="space-y-2">
 					{#if googleReady}
@@ -71,7 +70,7 @@
 							disabled={loading}
 							onclick={() => linkProvider('google')}
 						>
-							Googleを連携
+							{m.callback_link_google()}
 						</Button>
 					{/if}
 					{#if microsoftReady}
@@ -81,13 +80,13 @@
 							disabled={loading}
 							onclick={() => linkProvider('microsoft')}
 						>
-							Microsoftを連携
+							{m.callback_link_microsoft()}
 						</Button>
 					{/if}
 				</div>
 			{/if}
 			<Button href={data.returnTo} class="w-full">
-				{data.linked ? '続行' : 'アプリへ続行'}
+				{data.linked ? m.callback_continue() : m.callback_continue_app()}
 			</Button>
 		</CardContent>
 	</Card>

@@ -1,6 +1,7 @@
+import { m } from '#lib/paraglide/messages.js';
 import { deserialize } from '$app/forms';
 
-export const DELETE_FAILED_MESSAGE = '削除に失敗しました。時間をおいて再度お試しください。';
+export const deleteFailedMessage = () => m.projects_delete_failed();
 
 export type DeleteOutcome =
 	{ deleted: true } | { deleted: false; message: string; notFound: boolean };
@@ -21,15 +22,15 @@ export async function requestProjectDelete(projectId: number): Promise<DeleteOut
 			const error: unknown = result.data?.error;
 			return {
 				deleted: false,
-				message: typeof error === 'string' && error ? error : DELETE_FAILED_MESSAGE,
+				message: typeof error === 'string' && error ? error : deleteFailedMessage(),
 				notFound: response.status === 404 || result.status === 404
 			};
 		}
-		return { deleted: false, message: DELETE_FAILED_MESSAGE, notFound: false };
+		return { deleted: false, message: deleteFailedMessage(), notFound: false };
 	} catch {
 		return {
 			deleted: false,
-			message: '削除に失敗しました。ネットワーク接続を確認してください。',
+			message: m.projects_delete_failed_network(),
 			notFound: false
 		};
 	}

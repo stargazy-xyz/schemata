@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/paraglide/messages.js';
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { slugFromName } from '#lib/slug.js';
@@ -33,8 +34,8 @@
 	}
 </script>
 
-<AuthShell title="法人情報の入力" description="組織の情報を入力してください">
-	<ol aria-label="登録ステップ" class="mb-6 flex items-center justify-center gap-2 text-xs">
+<AuthShell title={m.signup_org_title()} description={m.signup_org_description()}>
+	<ol aria-label={m.signup_steps()} class="mb-6 flex items-center justify-center gap-2 text-xs">
 		<li class="flex items-center gap-2" aria-current="step">
 			<span
 				class="inline-flex size-6 items-center justify-center rounded-full bg-primary text-xs font-medium text-primary-foreground"
@@ -42,8 +43,8 @@
 				1
 			</span>
 			<span class="font-medium text-foreground">
-				法人情報
-				<span class="sr-only">（現在のステップ）</span>
+				{m.signup_step_organization()}
+				<span class="sr-only">{m.signup_step_current()}</span>
 			</span>
 			<span aria-hidden="true" class="h-px w-8 bg-border"></span>
 		</li>
@@ -53,7 +54,7 @@
 			>
 				2
 			</span>
-			<span class="text-muted-foreground">アカウント情報 </span>
+			<span class="text-muted-foreground">{m.signup_step_account()} </span>
 		</li>
 	</ol>
 
@@ -61,7 +62,7 @@
 		href="/signup"
 		class="mb-4 inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 	>
-		<ArrowLeft class="size-3.5" aria-hidden="true" />利用形態の選択に戻る
+		<ArrowLeft class="size-3.5" aria-hidden="true" />{m.signup_back_type()}
 	</a>
 
 	<Card>
@@ -74,7 +75,9 @@
 
 			<form method="POST" use:enhance class="space-y-4">
 				<div class="space-y-1.5">
-					<Label for="name">組織名 <span class="text-destructive">*</span></Label>
+					<Label for="name">
+						{m.signup_org_name_label()} <span class="text-destructive">*</span>
+					</Label>
 					<Input
 						id="name"
 						name="name"
@@ -83,12 +86,14 @@
 						oninput={onNameInput}
 						required
 						maxlength={ORGANIZATION_NAME_MAX_LENGTH}
-						placeholder="例: Acme Corporation"
+						placeholder={m.signup_org_name_placeholder()}
 					/>
 				</div>
 
 				<div class="space-y-1.5">
-					<Label for="slug">スラッグ <span class="text-destructive">*</span></Label>
+					<Label for="slug">
+						{m.signup_org_slug_label()} <span class="text-destructive">*</span>
+					</Label>
 					<Input
 						id="slug"
 						name="slug"
@@ -96,16 +101,16 @@
 						value={slug}
 						oninput={onSlugInput}
 						required
-						placeholder="例: acme-corporation"
+						placeholder={m.signup_org_slug_placeholder()}
 						class="font-mono"
 						aria-describedby="slug-help"
 					/>
 					<p id="slug-help" class="text-xs text-muted-foreground">
-						半角英数字とハイフンのみ使用できます
+						{m.signup_org_slug_hint()}
 					</p>
 				</div>
 
-				<Button type="submit" class="mt-2 w-full">次へ</Button>
+				<Button type="submit" class="mt-2 w-full">{m.signup_next()}</Button>
 			</form>
 		</CardContent>
 	</Card>

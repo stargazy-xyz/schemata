@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 import { error, fail, redirect } from '@sveltejs/kit';
 import {
 	organization,
@@ -29,13 +30,12 @@ import {
 	updateOrganizationMemberRole
 } from '#lib/server/services/organization.js';
 import {
-	INVITATION_ATTEMPT_LIMIT_ERROR,
+	invitationAttemptLimitError,
 	reserveInvitationAttempt
 } from '#lib/server/services/organization-invitation.js';
 
-const LAST_OWNER_ERROR = '組織には少なくとも1人のオーナーが必要です';
-const ROLE_CHANGED_ERROR =
-	'このメンバーの権限は別の操作で変更されました。画面を更新してからやり直してください';
+const lastOwnerError = () => m.members_error_last_owner();
+const roleChangedError = () => m.members_error_role_changed();
 
 async function resolveCurrentUser(locals: App.Locals, orgId: number) {
 	const session = locals.session;
@@ -56,13 +56,13 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		.where(and(eq(organization.slug, params.slug), isNull(organization.deletedAt)));
 
 	if (!org) {
-		return { error: '組織が見つかりません', org: null, members: [], currentUser: null };
+		return { error: m.organizations_error_not_found(), org: null, members: [], currentUser: null };
 	}
 
 	const currentUser = await resolveCurrentUser(locals, org.id);
 
 	if (!currentUser) {
-		throw error(403, 'この組織へのアクセス権がありません');
+		throw error(403, m.members_error_no_access());
 	}
 
 	const members = await listOrganizationMembers(locals.db, org.id);
@@ -74,7 +74,7 @@ export const actions: Actions = {
 	add: async ({ request, params, locals }) => {
 		const session = locals.session;
 		if (!session?.uid) {
-			return fail(401, { error: '認証が必要です' });
+			return fail(401, { error: m.common_error_auth_required() });
 		}
 
 		const data = await request.formData();
@@ -88,7 +88,7 @@ export const actions: Actions = {
 			.where(and(eq(organization.slug, params.slug), isNull(organization.deletedAt)));
 
 		if (!org) {
-			return fail(404, { error: '組織が見つかりません' });
+			return fail(404, { error: m.organizations_error_not_found() });
 		}
 
 		const currentUser = await resolveCurrentUser(locals, org.id);
@@ -98,15 +98,15 @@ export const actions: Actions = {
 			!validateMemberRole(currentUser.role) ||
 			!canManageMembers(currentUser.role as MemberRole)
 		) {
-			return fail(403, { error: 'メンバーを管理する権限がありません' });
+			return fail(403, { error: m.members_error_no_manage() });
 		}
 
 		if (!name || typeof name !== 'string' || name.trim() === '') {
-			return fail(400, { error: '名前を入力してください' });
+			return fail(400, { error: m.signup_error_name_required() });
 		}
 
 		if (!email || typeof email !== 'string' || !validateEmail(email)) {
-			return fail(400, { error: '有効なメールアドレスを入力してください' });
+			return fail(400, { error: m.members_error_email_invalid() });
 		}
 
 		// Before any check on the address, so a limited caller learns nothing about it.
@@ -116,19 +116,18 @@ export const actions: Actions = {
 			now: new Date()
 		});
 		if (!reserved) {
-			return fail(429, { error: INVITATION_ATTEMPT_LIMIT_ERROR });
+			return fail(429, { error: invitationAttemptLimitError() });
 		}
 
 		const memberRole = typeof role === 'string' && validateMemberRole(role) ? role : 'member';
 		if (memberRole !== 'member') {
 			return fail(403, {
-				error:
-					'メールアドレスの確認後に、管理者またはオーナー権限を付与できます。まずメンバーとして追加してください。'
+				error: m.members_error_role_needs_verification()
 			});
 		}
 
 		if (!canAssignRole(currentUser.role as MemberRole, memberRole as MemberRole)) {
-			return fail(403, { error: 'この権限を付与する権限がありません' });
+			return fail(403, { error: m.members_error_role_not_grantable() });
 		}
 
 		try {
@@ -140,7 +139,7 @@ export const actions: Actions = {
 				.where(and(eq(normalizedUserEmail, normalizedInsertEmail), isNull(user.deletedAt)));
 
 			if (existingUser) {
-				return fail(409, { error: 'このメールアドレスは既に登録されています' });
+				return fail(409, { error: m.members_error_email_registered() });
 			}
 
 			await locals.db.batch([
@@ -157,9 +156,9 @@ export const actions: Actions = {
 			]);
 		} catch (err) {
 			if (isDuplicateUserEmailError(err)) {
-				return fail(409, { error: 'このメールアドレスは既に登録されています' });
+				return fail(409, { error: m.members_error_email_registered() });
 			}
-			return fail(500, { error: 'メンバーの追加に失敗しました' });
+			return fail(500, { error: m.members_error_add_failed() });
 		}
 
 		return { success: true };
@@ -168,7 +167,7 @@ export const actions: Actions = {
 	updateRole: async ({ request, params, locals }) => {
 		const session = locals.session;
 		if (!session?.uid) {
-			return fail(401, { error: '認証が必要です' });
+			return fail(401, { error: m.common_error_auth_required() });
 		}
 
 		const data = await request.formData();
@@ -181,26 +180,26 @@ export const actions: Actions = {
 			.where(and(eq(organization.slug, params.slug), isNull(organization.deletedAt)));
 
 		if (!org) {
-			return fail(404, { error: '組織が見つかりません' });
+			return fail(404, { error: m.organizations_error_not_found() });
 		}
 
 		const currentUser = await resolveCurrentUser(locals, org.id);
 
 		if (!currentUser) {
-			return fail(403, { error: '権限がありません' });
+			return fail(403, { error: m.organizations_error_no_permission() });
 		}
 
 		if (!targetUserId) {
-			return fail(400, { error: 'パラメータが不足しています' });
+			return fail(400, { error: m.members_error_params_missing() });
 		}
 
 		const targetUserIdNum = Number(targetUserId);
 		if (!Number.isInteger(targetUserIdNum) || targetUserIdNum <= 0) {
-			return fail(400, { error: '無効なユーザーIDです' });
+			return fail(400, { error: m.members_error_invalid_user_id() });
 		}
 
 		if (!newRole || typeof newRole !== 'string' || !validateMemberRole(newRole)) {
-			return fail(400, { error: '無効な権限です' });
+			return fail(400, { error: m.members_error_invalid_role() });
 		}
 
 		const targetUser = await findMembershipByUserId(locals.db, {
@@ -209,10 +208,10 @@ export const actions: Actions = {
 		});
 
 		if (!targetUser) {
-			return fail(404, { error: 'ユーザーが見つかりません' });
+			return fail(404, { error: m.common_error_user_not_found() });
 		}
 		if (newRole !== 'member' && (!targetUser.authUserId || !targetUser.authUserEmailVerified)) {
-			return fail(403, { error: '登録メールアドレスの確認後に権限を付与できます。' });
+			return fail(403, { error: m.members_error_role_after_verification() });
 		}
 		const expectedAuthUserId = targetUser.authUserId;
 
@@ -227,7 +226,7 @@ export const actions: Actions = {
 			) ||
 			!canAssignRole(currentUser.role as MemberRole, newRole as MemberRole)
 		) {
-			return fail(403, { error: '権限を変更する権限がありません' });
+			return fail(403, { error: m.members_error_no_change_role() });
 		}
 
 		const demotesOwner = targetUser.role === 'owner' && newRole !== 'owner';
@@ -235,7 +234,7 @@ export const actions: Actions = {
 			demotesOwner &&
 			!(await hasOtherActiveOwner(locals.db, { organizationId: org.id, userId: targetUserIdNum }))
 		) {
-			return fail(403, { error: LAST_OWNER_ERROR });
+			return fail(403, { error: lastOwnerError() });
 		}
 
 		try {
@@ -253,23 +252,23 @@ export const actions: Actions = {
 					organizationId: org.id
 				});
 				if (!currentTarget) {
-					return fail(404, { error: 'ユーザーが見つかりません' });
+					return fail(404, { error: m.common_error_user_not_found() });
 				}
 				if (currentTarget.role !== targetUser.role) {
-					return fail(409, { error: ROLE_CHANGED_ERROR });
+					return fail(409, { error: roleChangedError() });
 				}
 				if (demotesOwner) {
-					return fail(403, { error: LAST_OWNER_ERROR });
+					return fail(403, { error: lastOwnerError() });
 				}
 				if (newRole !== 'member') {
 					return fail(403, {
-						error: '登録メールアドレスの確認後に権限を付与できます。'
+						error: m.members_error_role_after_verification()
 					});
 				}
-				return fail(404, { error: 'ユーザーが見つかりません' });
+				return fail(404, { error: m.common_error_user_not_found() });
 			}
 		} catch {
-			return fail(500, { error: '権限の変更に失敗しました' });
+			return fail(500, { error: m.members_error_change_role_failed() });
 		}
 
 		return { success: true };
@@ -278,7 +277,7 @@ export const actions: Actions = {
 	remove: async ({ request, params, locals }) => {
 		const session = locals.session;
 		if (!session?.uid) {
-			return fail(401, { error: '認証が必要です' });
+			return fail(401, { error: m.common_error_auth_required() });
 		}
 
 		const data = await request.formData();
@@ -290,22 +289,22 @@ export const actions: Actions = {
 			.where(and(eq(organization.slug, params.slug), isNull(organization.deletedAt)));
 
 		if (!org) {
-			return fail(404, { error: '組織が見つかりません' });
+			return fail(404, { error: m.organizations_error_not_found() });
 		}
 
 		const currentUser = await resolveCurrentUser(locals, org.id);
 
 		if (!currentUser) {
-			return fail(403, { error: '権限がありません' });
+			return fail(403, { error: m.organizations_error_no_permission() });
 		}
 
 		if (!targetUserId) {
-			return fail(400, { error: 'パラメータが不足しています' });
+			return fail(400, { error: m.members_error_params_missing() });
 		}
 
 		const targetUserIdNum = Number(targetUserId);
 		if (!Number.isInteger(targetUserIdNum) || targetUserIdNum <= 0) {
-			return fail(400, { error: '無効なユーザーIDです' });
+			return fail(400, { error: m.members_error_invalid_user_id() });
 		}
 
 		const targetUser = await findMembershipByUserId(locals.db, {
@@ -314,7 +313,7 @@ export const actions: Actions = {
 		});
 
 		if (!targetUser) {
-			return fail(404, { error: 'ユーザーが見つかりません' });
+			return fail(404, { error: m.common_error_user_not_found() });
 		}
 
 		if (
@@ -322,7 +321,7 @@ export const actions: Actions = {
 			!validateMemberRole(targetUser.role) ||
 			!canRemoveMember(currentUser.role as MemberRole, targetUser.role as MemberRole)
 		) {
-			return fail(403, { error: 'メンバーを削除する権限がありません' });
+			return fail(403, { error: m.members_error_no_remove() });
 		}
 
 		try {
@@ -373,11 +372,11 @@ export const actions: Actions = {
 					organizationId: org.id
 				});
 				return currentTarget
-					? fail(409, { error: ROLE_CHANGED_ERROR })
-					: fail(404, { error: 'ユーザーが見つかりません' });
+					? fail(409, { error: roleChangedError() })
+					: fail(404, { error: m.common_error_user_not_found() });
 			}
 		} catch {
-			return fail(500, { error: 'メンバーの削除に失敗しました' });
+			return fail(500, { error: m.members_error_remove_failed() });
 		}
 
 		return { success: true };
@@ -386,7 +385,7 @@ export const actions: Actions = {
 	delete: async ({ params, locals }) => {
 		const session = locals.session;
 		if (!session?.uid) {
-			return fail(401, { error: '認証が必要です' });
+			return fail(401, { error: m.common_error_auth_required() });
 		}
 
 		const [org] = await locals.db
@@ -395,13 +394,13 @@ export const actions: Actions = {
 			.where(and(eq(organization.slug, params.slug), isNull(organization.deletedAt)));
 
 		if (!org) {
-			return fail(404, { error: '組織が見つかりません' });
+			return fail(404, { error: m.organizations_error_not_found() });
 		}
 
 		const currentUser = await resolveCurrentUser(locals, org.id);
 
 		if (!currentUser) {
-			return fail(403, { error: '権限がありません' });
+			return fail(403, { error: m.organizations_error_no_permission() });
 		}
 
 		const result = await deleteOrganization(createOrganizationRepository(locals.db), {

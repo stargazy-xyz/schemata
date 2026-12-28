@@ -85,4 +85,4 @@ function prependCookies(response: Response, cookies: string[]): Response {
 	});
 }
 
-export const handle: Handle = sequence(handleDatabase, handleAuth, handleParaglide);
+export const handle: Handle = sequence(handleParaglide, handleDatabase, handleAuth);

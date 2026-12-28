@@ -1,3 +1,4 @@
+import { m } from '#lib/paraglide/messages.js';
 interface EmailBinding {
 	send(message: {
 		from: string;
@@ -55,9 +56,12 @@ export async function sendOrganizationInvitationEmail(
 		await emailBinding.send({
 			from,
 			to: message.to,
-			subject: `DBML Editor 組織「${message.organizationName}」への招待`,
-			text: `組織「${message.organizationName}」に招待されました。\n次のページでログインして、招待を承諾または辞退してください:\n${invitationsUrl}`,
-			html: `<p>組織「${escapeHtml(message.organizationName)}」に招待されました。</p><p>次のページでログインして、招待を承諾または辞退してください。</p><p><a href="${escapeHtml(invitationsUrl)}">招待を確認する</a></p>`
+			subject: m.invitation_email_subject({ organization: message.organizationName }),
+			text: m.invitation_email_text({
+				organization: message.organizationName,
+				url: invitationsUrl
+			}),
+			html: `<p>${m.invitation_email_html_intro({ organization: escapeHtml(message.organizationName) })}</p><p>${m.invitation_email_html_instruction()}</p><p><a href="${escapeHtml(invitationsUrl)}">${m.invitation_email_html_link()}</a></p>`
 		});
 		return true;
 	} catch {
