@@ -30,7 +30,8 @@ DBML（Database Markup Language）をテキストと ER 図の双方向で編集
 - 組織とメンバー管理、ロールベースの権限制御（[organizations-and-members.md](organizations-and-members.md)）
 - プロジェクト（DBML 文書）の作成・一覧・編集・DB 保存（[projects.md](projects.md)）
 - ローカル `.dbml` ファイルの読み込み・上書き・ダウンロード
-- 未ログインでも読める公開ドキュメント `/doc`（はじめ方、DBML 記法、DBML Studio、ショートカット）
+- 3言語 UI（日本語・英語・スペイン語。Cookie とブラウザの言語で決まり、画面上の言語切替で変更できる）
+- 未ログインでも読める公開ドキュメント `/doc`（はじめ方、DBML 記法、DBML Studio、ショートカット。日本語のみ）
 
 ### デスクトップアプリ固有（[desktop-app.md](desktop-app.md)）
 
