@@ -13,6 +13,8 @@ import {
 import type { Actions, PageServerLoad } from './$types';
 import { isDuplicateUserEmailError } from '#lib/server/services/unique-constraint-errors.js';
 import {
+	createOrganizationRepository,
+	deleteOrganization,
 	hasOtherActiveOwner,
 	updateOrganizationMemberRole
 } from '#lib/server/services/organization.js';
@@ -342,5 +344,38 @@ export const actions: Actions = {
 		}
 
 		return { success: true };
+	},
+
+	delete: async ({ params, locals }) => {
+		const session = locals.session;
+		if (!session?.uid) {
+			return fail(401, { error: '認証が必要です' });
+		}
+
+		const [org] = await locals.db
+			.select()
+			.from(organization)
+			.where(and(eq(organization.slug, params.slug), isNull(organization.deletedAt)));
+
+		if (!org) {
+			return fail(404, { error: '組織が見つかりません' });
+		}
+
+		const currentUser = await resolveCurrentUser(locals, org.id);
+
+		if (!currentUser) {
+			return fail(403, { error: '権限がありません' });
+		}
+
+		const result = await deleteOrganization(createOrganizationRepository(locals.db), {
+			organizationId: org.id,
+			requestingUserId: currentUser.id
+		});
+
+		if (!result.success) {
+			return fail(403, { error: result.error });
+		}
+
+		throw redirect(303, '/organizations');
 	}
 };

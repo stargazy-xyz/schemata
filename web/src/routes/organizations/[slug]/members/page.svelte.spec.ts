@@ -105,4 +105,14 @@ describe('/organizations/[slug]/members page', () => {
 
 		await expect.element(roleSelect).toHaveValue('admin');
 	});
+
+	it('enables the delete button only after the organization name is typed', async () => {
+		await renderAsOwner();
+		const button = page.getByRole('button', { name: '組織を削除' });
+
+		await expect.element(button).toBeDisabled();
+		await userEvent.fill(page.getByLabelText(/確認のため組織名/), '株式会社サンプル');
+
+		await expect.element(button).toBeEnabled();
+	});
 });
