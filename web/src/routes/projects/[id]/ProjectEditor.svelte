@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { getContext, onMount, untrack } from 'svelte';
 	import { deserialize } from '$app/forms';
-	import { beforeNavigate } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import {
 		ArrowLeft,
 		ChevronRight,
@@ -10,27 +10,31 @@
 		FilePlus2,
 		FolderOpen,
 		HardDriveUpload,
+		Trash2,
 		X
 	} from '@lucide/svelte';
-	import DbmlCodeEditor from '#lib/components/DbmlCodeEditor.svelte';
-	import DbmlDiagram from '#lib/components/DbmlDiagram.svelte';
-	import EditorStatus from '#lib/components/EditorStatus.svelte';
-	import HelpTooltip from '#lib/components/HelpTooltip.svelte';
-	import SplitPane from '#lib/components/SplitPane.svelte';
+	import ProjectDeleteDialog from '#lib/components/ProjectDeleteDialog.svelte';
 	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
-	import { validateDbml, type ValidationResult } from '#lib/dbml-validator.js';
 	import {
-		SPLIT_RATIO_STORAGE_KEY,
 		DEFAULT_SPLIT_RATIO,
+		DbmlCodeEditor,
+		DbmlDiagram,
+		EditorStatus,
+		HelpTooltip,
+		SPLIT_RATIO_STORAGE_KEY,
+		SplitPane,
 		isSaveShortcut,
 		parseStoredSplitRatio,
-		saveShortcutLabel
-	} from '#lib/editor-layout.js';
+		saveShortcutLabel,
+		validateDbml,
+		type ValidationResult
+	} from '@schemata/dbml-editor';
 	import {
 		isFileSystemAccessSupported,
 		openDbmlFile,
 		writeToFileHandle
 	} from '#lib/file-system.js';
+	import { requestProjectDelete } from '#lib/project-delete.js';
 	import { SAVE_FAILED_MESSAGE, interpretSaveResult, type SaveOutcome } from '#lib/project-save.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import type { PageData } from './$types';
@@ -44,6 +48,8 @@
 	const initialContent = untrack(() => project.dbmlContent);
 	let content = $state(initialContent);
 	let savedContent = $state(initialContent);
+	// The stored version the editor is based on. Invalidated load data must not advance it.
+	let savedVersion = untrack(() => project.updatedAt.getTime());
 	let isEdited = $derived(content !== savedContent);
 	let isSaving = $state(false);
 	let saveError = $state<string | null>(null);
@@ -85,14 +91,27 @@
 
 	const DISCARD_CONFIRM_MESSAGE = '未保存の変更があります。破棄して移動しますか？';
 
+	let deleteTarget = $state<{ id: number; name: string } | null>(null);
+	let isDeleted = false;
+
+	async function deleteProject(target: { id: number }) {
+		const outcome = await requestProjectDelete(target.id);
+		if (outcome.deleted || outcome.notFound) {
+			// 削除済み、または対象が見つからない場合は、未保存の編集を破棄して一覧へ戻る。離脱確認は出さない
+			isDeleted = true;
+			await goto('/projects');
+		}
+		return outcome;
+	}
+
 	// A "leave" navigation (tab close, reload, external URL) can only be held by the browser's native prompt.
 	beforeNavigate((navigation) => {
-		if (!isEdited) return;
+		if (isDeleted || !isEdited) return;
 		if (navigation.type === 'leave' || !confirm(DISCARD_CONFIRM_MESSAGE)) navigation.cancel();
 	});
 
 	function handleBeforeUnload(event: BeforeUnloadEvent) {
-		if (isEdited) event.preventDefault();
+		if (isEdited && !isDeleted) event.preventDefault();
 	}
 
 	function describeFailure(prefix: string, error: unknown): string {
@@ -213,6 +232,7 @@
 		try {
 			const formData = new FormData();
 			formData.set('dbmlContent', savingContent);
+			formData.set('version', String(savedVersion));
 
 			const response = await fetch(`/projects/${project.id}?/save`, {
 				method: 'POST',
@@ -229,6 +249,7 @@
 			}
 			if (outcome.saved) {
 				savedContent = savingContent;
+				savedVersion = outcome.version ?? savedVersion;
 			} else {
 				saveError = outcome.message;
 			}
@@ -313,7 +334,17 @@
 				<ArrowLeft />
 			</Button>
 			<span class="truncate text-sm font-medium">{project.name}</span>
-			<ThemeToggle class="ml-auto" />
+			<Button
+				variant="ghost"
+				size="sm"
+				class="ml-auto text-muted-foreground hover:text-destructive max-lg:min-h-11"
+				onclick={() => (deleteTarget = { id: project.id, name: project.name })}
+				aria-label="プロジェクトを削除"
+			>
+				<Trash2 />
+				<span class="hidden sm:inline">削除</span>
+			</Button>
+			<ThemeToggle />
 		</header>
 
 		{@render errorBanner()}
@@ -406,6 +437,7 @@
 				state={isSaving ? 'saving' : isEdited ? 'unsaved' : 'saved'}
 				hasError={!validation.valid}
 				errorLabel="DBMLエラー"
+				errorClass="max-md:sr-only"
 			/>
 
 			<div class="ml-auto flex shrink-0 items-center gap-1">
@@ -450,6 +482,19 @@
 						<Button variant="ghost" size="sm" onclick={download} aria-label="DBMLをダウンロード">
 							<Download />
 							<span class="hidden lg:inline">ダウンロード</span>
+						</Button>
+						<Button
+							variant="ghost"
+							size="sm"
+							class="text-muted-foreground hover:text-destructive"
+							onclick={() => {
+								closeTools();
+								deleteTarget = { id: project.id, name: project.name };
+							}}
+							aria-label="プロジェクトを削除"
+						>
+							<Trash2 />
+							<span class="hidden lg:inline">削除</span>
 						</Button>
 						<HelpTooltip />
 						<ThemeToggle />
@@ -527,3 +572,5 @@
 		</SplitPane>
 	</div>
 {/if}
+
+<ProjectDeleteDialog bind:target={deleteTarget} onconfirm={deleteProject} />

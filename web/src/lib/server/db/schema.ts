@@ -82,12 +82,6 @@ export const authVerification = sqliteTable(
 	(table) => [index('auth_verification_identifier_index').on(table.identifier)]
 );
 
-export const task = sqliteTable('task', {
-	id: integer('id').primaryKey({ autoIncrement: true }),
-	title: text('title').notNull(),
-	priority: integer('priority').notNull().default(1)
-});
-
 export const organization = sqliteTable(
 	'organization',
 	{

@@ -140,6 +140,19 @@ check $H 2 $'echo a\\\\\\\\\ngit commit --no-verify'
 check $H 0 $'echo a\\\\\\\ngit status'
 check $H 2 $'echo a\\\\\\\n  git commit --no-verify'
 
+# オプションや値を引用符で囲んで書いた形
+check $H 2 'git commit "--no-verify" -m x'
+check $H 2 "git commit '-n' -m x"
+check $H 2 'git "commit" --no-verify'
+check $H 2 '"git" commit -n -m x'
+check $H 2 'git "-c" core.hooksPath=/tmp commit -m x'
+check $H 2 'git config "core.hooksPath" /tmp'
+check $H 2 'git config core.hooksPath "/tmp"'
+check $H 0 'git config --get "core.hooksPath"'
+check $H 0 'git commit -m "init"'
+check $H 0 'git commit -m"init"'
+check $H 0 'git commit --message="run then note"'
+
 check_fail_closed_without_jq $H
 run_hook_raw $H 'not json'
 expect_rc 2 "$H: 不正 JSON は rc=2"
