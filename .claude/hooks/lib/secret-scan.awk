@@ -2,7 +2,7 @@
 # 行単位ではなく「値」単位で判定する。同じ行に無害な語があっても、本物の値は見逃さない。
 #
 # 検出対象:
-#   1. 引用符付きリテラル: <キー> = / : / := / => の後ろが "..." '...' `...`
+#   1. 引用符付きリテラル: <キー> = / : / := / => (型注釈を挟んだ = も)の後ろが "..." '...' `...`
 #   2. クォート無しの .env 形式: 行頭の KEY=value (export や "- " 付きも可)
 # キーの語: password / passwd / api_key / secret / token / private_key (+ _key / _value 接尾辞)
 # 出力: 検出ごとに 1 行(値は表示しない)。出力が空なら検出なし。
@@ -10,7 +10,9 @@
 BEGIN {
   quote = "[\"\047`]"
   keyword = "(password|passwd|api[_-]?key|secret|token|private[_-]?key)([_-]?(key|value))?"
-  quoted_re = keyword quote "?[ \t]*(=>|:=|=|:)[ \t]*" quote
+  # 型注釈を挟んだ代入(name: string = "..." / name?: str = "...")
+  typed = "\\??:[ \t]*[][a-z0-9_.<>| \t]+="
+  quoted_re = keyword quote "?[ \t]*(=>|:=|=|:|" typed ")[ \t]*" quote
   env_re = "^[ \t]*(-[ \t]+)?(export[ \t]+)?[a-z0-9_.-]*" keyword "[a-z0-9_]*="
   env_value_re = "^[A-Za-z0-9+/_=.~#-]+$"
 }

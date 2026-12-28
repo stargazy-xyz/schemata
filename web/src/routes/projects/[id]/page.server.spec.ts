@@ -95,7 +95,9 @@ describe('project editor load and save with local D1', () => {
 			.values({
 				name: `${label} project`,
 				dbmlContent: 'Table original {}',
-				userId: projectOwner.id
+				userId: projectOwner.id,
+				// saveEvent の既定の版と一致させる。
+				updatedAt: new Date(0)
 			})
 			.returning({ id: project.id });
 		return {
@@ -116,10 +118,12 @@ describe('project editor load and save with local D1', () => {
 	function saveEvent(
 		session: TestSession,
 		projectId: string,
-		dbmlContent: string | null = 'Table saved {}'
+		dbmlContent: string | null = 'Table saved {}',
+		version: number | null = 0
 	): SaveEvent {
 		const formData = new FormData();
 		if (dbmlContent !== null) formData.set('dbmlContent', dbmlContent);
+		if (version !== null) formData.set('version', String(version));
 		// save アクションはこのイベントスタブの request、params、locals だけを読む。
 		return {
 			request: new Request(`https://example.test/projects/${projectId}?/save`, {
@@ -245,7 +249,7 @@ describe('project editor load and save with local D1', () => {
 				saveEvent(fixture.projectOwner.session, String(fixture.projectId), 'Table updated {}')
 			);
 
-			expect(result).toEqual({ success: true });
+			expect(result).toEqual({ success: true, version: expect.any(Number) });
 			expect(await storedContent(fixture.projectId)).toBe('Table updated {}');
 		});
 
@@ -256,7 +260,7 @@ describe('project editor load and save with local D1', () => {
 				saveEvent(fixture.projectOwner.session, String(fixture.projectId), 'Table {')
 			);
 
-			expect(result).toEqual({ success: true });
+			expect(result).toEqual({ success: true, version: expect.any(Number) });
 			expect(await storedContent(fixture.projectId)).toBe('Table {');
 		});
 
@@ -359,6 +363,57 @@ describe('project editor load and save with local D1', () => {
 
 			expect(deletedResult).toMatchObject({ status: 403 });
 			expect(missingResult).toMatchObject({ status: 403 });
+			expect(await storedContent(fixture.projectId)).toBe('Table original {}');
+		});
+
+		it('rejects a save based on an older version and keeps the newer content', async () => {
+			const fixture = await createFixture('save-conflict');
+			const id = String(fixture.projectId);
+			await actions.save(saveEvent(fixture.projectOwner.session, id, 'Table newer {}'));
+
+			const result = await actions.save(
+				saveEvent(fixture.projectOwner.session, id, 'Table older {}')
+			);
+
+			expect(result).toMatchObject({ status: 409 });
+			expect(await storedContent(fixture.projectId)).toBe('Table newer {}');
+		});
+
+		it('accepts the next save that is based on the returned version', async () => {
+			const fixture = await createFixture('save-next');
+			const id = String(fixture.projectId);
+			const first = (await actions.save(
+				saveEvent(fixture.projectOwner.session, id, 'Table first {}')
+			)) as { version: number };
+
+			const second = await actions.save(
+				saveEvent(fixture.projectOwner.session, id, 'Table second {}', first.version)
+			);
+
+			expect(second).toEqual({ success: true, version: expect.any(Number) });
+			expect(await storedContent(fixture.projectId)).toBe('Table second {}');
+		});
+
+		it('treats a retry of an already stored content as saved', async () => {
+			const fixture = await createFixture('save-retry');
+			const id = String(fixture.projectId);
+			await actions.save(saveEvent(fixture.projectOwner.session, id, 'Table same {}'));
+
+			const result = await actions.save(
+				saveEvent(fixture.projectOwner.session, id, 'Table same {}')
+			);
+
+			expect(result).toEqual({ success: true, version: expect.any(Number) });
+		});
+
+		it('rejects a request without a version', async () => {
+			const fixture = await createFixture('save-missing-version');
+
+			const result = await actions.save(
+				saveEvent(fixture.projectOwner.session, String(fixture.projectId), 'Table x {}', null)
+			);
+
+			expect(result).toMatchObject({ status: 400 });
 			expect(await storedContent(fixture.projectId)).toBe('Table original {}');
 		});
 	});

@@ -3,7 +3,6 @@ paths:
   - "web/src/**/*.svelte"
   - "web/src/**/*.css"
   - "web/src/routes/**"
-  - "web/src/stories/**"
   - "dbml-studio/src/**/*.svelte"
   - "dbml-studio/src/**/*.css"
   - "docs/design.md"
@@ -41,7 +40,7 @@ paths:
 ## 動作ルール
 
 - コードを書く前に、適用するスキルとその理由を簡潔に宣言する。
-- 新しい画面や大きなレイアウト変更では、実装前に画面を先に描画（Storybook、Playwright のスクリーンショット、モックなど）して確認する。
+- 新しい画面や大きなレイアウト変更では、実装前に画面を先に描画（Playwright のスクリーンショット、モックなど）して確認する。
 - 複数ステップのフローは、個々の画面ではなくジャーニー全体で設計する。
 - 新たに確定したデザイン決定（トークンの追加、コンポーネントの使い分け、レイアウトの原則など）は `docs/design.md` に現在の仕様として記録し、次の作業へ引き継ぐ。ファイルが無ければ新設する。記録方法は `.claude/rules/common/doc-sync.md` に従う。
 

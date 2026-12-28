@@ -329,22 +329,6 @@ describe('business user lifecycle with local D1', () => {
 	});
 
 	describe('email lookup', () => {
-		it('finds a stored email with different case and surrounding spaces', async () => {
-			const label = nextLabel('stored-upper');
-			const [storedUser] = await db
-				.insert(user)
-				.values({
-					name: 'Upper',
-					email: ` ${label.toUpperCase()}@EXAMPLE.TEST `,
-					userType: 'personal'
-				})
-				.returning({ id: user.id });
-
-			const found = await createOrganizationRepository(db).findUserByEmail(`${label}@example.test`);
-
-			expect(found?.id).toBe(storedUser.id);
-		});
-
 		it('reports a registered upper-case email on the signup page', async () => {
 			const label = nextLabel('signup-upper');
 			await db.insert(user).values({

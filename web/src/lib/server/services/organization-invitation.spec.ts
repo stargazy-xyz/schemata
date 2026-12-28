@@ -4,11 +4,19 @@ import { getPlatformProxy } from 'wrangler';
 import { and, eq } from 'drizzle-orm';
 import { applyLocalD1Migrations } from '#lib/server/db/local-d1-migrations.js';
 import { createDb, type DbClient } from '#lib/server/db/index.js';
-import { authUser, organization, organizationInvitation, user } from '#lib/server/db/schema.js';
+import {
+	authUser,
+	organization,
+	organizationInvitation,
+	organizationInvitationAttempt,
+	user
+} from '#lib/server/db/schema.js';
 import { createOrganizationRepository, deleteOrganization } from './organization';
 import {
 	acceptOrganizationInvitation,
 	createOrganizationInvitation,
+	INVITATION_ATTEMPT_LIMIT,
+	INVITATION_ATTEMPT_WINDOW_MS,
 	INVITATION_LIFETIME_MS
 } from './organization-invitation';
 import {
@@ -177,6 +185,15 @@ describe('organization invitations with local D1', () => {
 		return savedInvitation?.status;
 	}
 
+	async function readAuthUserId(userId: number) {
+		const [savedUser] = await db
+			.select({ authUserId: user.authUserId })
+			.from(user)
+			.where(eq(user.id, userId));
+		if (!savedUser?.authUserId) throw new Error('fixture user has no sign-in identity');
+		return savedUser.authUserId;
+	}
+
 	async function createPendingInvitation(params: {
 		organizationId: number;
 		inviterId: number;
@@ -185,7 +202,11 @@ describe('organization invitations with local D1', () => {
 	}) {
 		const result = await createOrganizationInvitation(db, {
 			organizationId: params.organizationId,
-			inviter: { id: params.inviterId, role: 'owner' },
+			inviter: {
+				id: params.inviterId,
+				authUserId: await readAuthUserId(params.inviterId),
+				role: 'owner'
+			},
 			email: params.email,
 			role: params.role ?? 'member',
 			now: new Date()
@@ -368,6 +389,285 @@ describe('organization invitations with local D1', () => {
 			expect(result).toMatchObject({ success: true });
 			expect(await readInvitationStatus(expiredInvitationId)).toBe('expired');
 			expect(await pendingInvitationsFor(fixture.organization.id, invitee.email)).toHaveLength(1);
+		});
+	});
+
+	describe('limiting invitation attempts', () => {
+		const limitMessage =
+			'招待とメンバー追加は、失敗したものも含めて、組織ごと・利用者ごとに直近24時間で合わせて20回までです。時間をおいてからやり直してください';
+
+		type Fixture = Awaited<ReturnType<typeof createOrganizationWithManagers>>;
+
+		async function seedAttempts(params: {
+			organizationId: number;
+			count: number;
+			inviterAuthUserId?: string;
+			createdAt?: Date;
+		}) {
+			for (let index = 0; index < params.count; index += 1) {
+				await db.insert(organizationInvitationAttempt).values({
+					organizationId: params.organizationId,
+					inviterAuthUserId: params.inviterAuthUserId ?? nextLabel('other-inviter'),
+					createdAt: params.createdAt ?? new Date()
+				});
+			}
+		}
+
+		async function readAttempts(organizationId: number) {
+			return db
+				.select()
+				.from(organizationInvitationAttempt)
+				.where(eq(organizationInvitationAttempt.organizationId, organizationId));
+		}
+
+		function createAt(fixture: Fixture, email: string, now = new Date()) {
+			return createOrganizationInvitation(db, {
+				organizationId: fixture.organization.id,
+				inviter: { id: fixture.owner.id, authUserId: fixture.owner.session.uid, role: 'owner' },
+				email,
+				role: 'member',
+				now
+			});
+		}
+
+		it('allows 20 attempts per organization and rejects the next one with a message', async () => {
+			const fixture = await createOrganizationWithManagers();
+			await seedAttempts({
+				organizationId: fixture.organization.id,
+				count: INVITATION_ATTEMPT_LIMIT - 1
+			});
+			const lastInvitee = await createUser({});
+			const rejectedInvitee = await createUser({});
+
+			expect(
+				await invite({
+					slug: fixture.organization.slug,
+					inviter: fixture.owner.session,
+					email: lastInvitee.email
+				})
+			).toMatchObject({ success: true });
+			expect(
+				await invite({
+					slug: fixture.organization.slug,
+					inviter: fixture.admin.session,
+					email: rejectedInvitee.email
+				})
+			).toMatchObject({ status: 429, data: { error: limitMessage } });
+			expect(
+				await pendingInvitationsFor(fixture.organization.id, rejectedInvitee.email)
+			).toHaveLength(0);
+			expect(await readAttempts(fixture.organization.id)).toHaveLength(INVITATION_ATTEMPT_LIMIT);
+		});
+
+		it.each(['unregistered', 'unverified', 'affiliated', 'duplicate', 'role-not-allowed'] as const)(
+			'counts an attempt that fails as %s',
+			async (failure) => {
+				const fixture = await createOrganizationWithManagers();
+				const invitee = await createUser({});
+				if (failure === 'duplicate') await createAt(fixture, invitee.email);
+				const used = (await readAttempts(fixture.organization.id)).length;
+				await seedAttempts({
+					organizationId: fixture.organization.id,
+					count: INVITATION_ATTEMPT_LIMIT - 1 - used
+				});
+				const emails = {
+					unregistered: 'nobody@example.test',
+					unverified: (await createUser({ emailVerified: false })).email,
+					affiliated: fixture.member.email,
+					duplicate: invitee.email,
+					'role-not-allowed': invitee.email
+				};
+
+				const failed = await invite({
+					slug: fixture.organization.slug,
+					inviter: fixture.admin.session,
+					email: emails[failure],
+					role: failure === 'role-not-allowed' ? 'admin' : 'member'
+				});
+				const next = await createAt(fixture, (await createUser({})).email);
+
+				expect(failed).toMatchObject({ status: expect.any(Number) });
+				expect(failed).not.toMatchObject({ status: 429 });
+				expect(next).toEqual({ ok: false, reason: 'rate-limited' });
+			}
+		);
+
+		it('answers the same way for every address once the limit is reached', async () => {
+			const fixture = await createOrganizationWithManagers();
+			await seedAttempts({
+				organizationId: fixture.organization.id,
+				count: INVITATION_ATTEMPT_LIMIT
+			});
+			const emails = [
+				(await createUser({})).email,
+				(await createUser({ emailVerified: false })).email,
+				fixture.member.email,
+				'nobody@example.test'
+			];
+
+			for (const email of emails) {
+				expect(await createAt(fixture, email)).toEqual({ ok: false, reason: 'rate-limited' });
+			}
+		});
+
+		it('keeps counting an invitation that was revoked and created again', async () => {
+			const fixture = await createOrganizationWithManagers();
+			const invitee = await createUser({});
+			for (let index = 0; index < INVITATION_ATTEMPT_LIMIT; index += 1) {
+				const invitationId = await createPendingInvitation({
+					organizationId: fixture.organization.id,
+					inviterId: fixture.owner.id,
+					email: invitee.email
+				});
+				await organizationInvitationActions.revoke(
+					organizationInvitationEvent({
+						slug: fixture.organization.slug,
+						session: fixture.owner.session,
+						form: { invitationId: String(invitationId) }
+					})
+				);
+			}
+
+			const result = await invite({
+				slug: fixture.organization.slug,
+				inviter: fixture.owner.session,
+				email: invitee.email
+			});
+
+			expect(result).toMatchObject({ status: 429 });
+			expect(await pendingInvitationsFor(fixture.organization.id, invitee.email)).toHaveLength(0);
+		});
+
+		it('keeps the count of a user who deletes the organization and creates another', async () => {
+			const first = await createOrganizationWithManagers();
+			for (let index = 0; index < INVITATION_ATTEMPT_LIMIT; index += 1) {
+				await createAt(first, 'nobody@example.test');
+			}
+			await deleteOrganization(createOrganizationRepository(db), {
+				organizationId: first.organization.id,
+				requestingUserId: first.owner.id
+			});
+			const second = await createOrganization();
+			await db
+				.update(user)
+				.set({ organizationId: second.id, role: 'owner' })
+				.where(eq(user.id, first.owner.id));
+
+			const result = await invite({
+				slug: second.slug,
+				inviter: first.owner.session,
+				email: (await createUser({})).email
+			});
+
+			expect(result).toMatchObject({ status: 429 });
+			expect(await readAttempts(first.organization.id)).toHaveLength(INVITATION_ATTEMPT_LIMIT);
+		});
+
+		it('does not count another user in another organization', async () => {
+			const fixture = await createOrganizationWithManagers();
+			const other = await createOrganizationWithManagers();
+			await seedAttempts({
+				organizationId: other.organization.id,
+				inviterAuthUserId: other.owner.session.uid,
+				count: INVITATION_ATTEMPT_LIMIT
+			});
+
+			expect(await createAt(fixture, (await createUser({})).email)).toMatchObject({ ok: true });
+		});
+
+		it('stops counting an attempt after 24 hours and discards its record', async () => {
+			const fixture = await createOrganizationWithManagers();
+			const now = new Date();
+			await seedAttempts({
+				organizationId: fixture.organization.id,
+				inviterAuthUserId: fixture.owner.session.uid,
+				count: INVITATION_ATTEMPT_LIMIT,
+				createdAt: new Date(now.getTime() - INVITATION_ATTEMPT_WINDOW_MS + 1)
+			});
+			const invitee = await createUser({});
+
+			expect(await createAt(fixture, invitee.email, now)).toEqual({
+				ok: false,
+				reason: 'rate-limited'
+			});
+			expect(await createAt(fixture, invitee.email, new Date(now.getTime() + 1))).toMatchObject({
+				ok: true
+			});
+			expect(await readAttempts(fixture.organization.id)).toHaveLength(1);
+		});
+
+		it('discards expired records of organizations that are no longer used', async () => {
+			const fixture = await createOrganizationWithManagers();
+			const idle = await createOrganization();
+			const now = new Date();
+			await seedAttempts({
+				organizationId: idle.id,
+				count: 2,
+				createdAt: new Date(now.getTime() - INVITATION_ATTEMPT_WINDOW_MS)
+			});
+
+			await createAt(fixture, 'nobody@example.test', now);
+
+			expect(await readAttempts(idle.id)).toHaveLength(0);
+		});
+
+		it('records only the organization, the inviting user, and the time', async () => {
+			const fixture = await createOrganizationWithManagers();
+
+			await createAt(fixture, 'nobody@example.test');
+
+			const [attempt] = await readAttempts(fixture.organization.id);
+			expect(Object.keys(attempt).sort()).toEqual([
+				'createdAt',
+				'id',
+				'inviterAuthUserId',
+				'organizationId'
+			]);
+		});
+
+		it.each(['registered', 'unregistered'] as const)(
+			'does not exceed the organization limit with concurrent requests for %s addresses',
+			async (kind) => {
+				const fixture = await createOrganizationWithManagers();
+				await seedAttempts({
+					organizationId: fixture.organization.id,
+					count: INVITATION_ATTEMPT_LIMIT - 1
+				});
+				const emails = [];
+				for (let index = 0; index < 5; index += 1) {
+					emails.push(
+						kind === 'registered'
+							? (await createUser({})).email
+							: `${nextLabel('nobody')}@example.test`
+					);
+				}
+
+				const results = await Promise.all(emails.map((email) => createAt(fixture, email)));
+
+				const limited = results.filter((result) => !result.ok && result.reason === 'rate-limited');
+				expect(limited).toHaveLength(4);
+				expect(await readAttempts(fixture.organization.id)).toHaveLength(INVITATION_ATTEMPT_LIMIT);
+			}
+		);
+
+		it('does not exceed the user limit with concurrent requests across organizations', async () => {
+			const first = await createOrganizationWithManagers();
+			const others = [await createOrganization(), await createOrganization()];
+			const organizations = [first.organization, ...others];
+			await seedAttempts({
+				organizationId: first.organization.id,
+				inviterAuthUserId: first.owner.session.uid,
+				count: INVITATION_ATTEMPT_LIMIT - 1
+			});
+
+			const results = await Promise.all(
+				organizations.map((target) =>
+					createAt({ ...first, organization: target }, 'nobody@example.test')
+				)
+			);
+
+			const limited = results.filter((result) => !result.ok && result.reason === 'rate-limited');
+			expect(limited).toHaveLength(organizations.length - 1);
 		});
 	});
 

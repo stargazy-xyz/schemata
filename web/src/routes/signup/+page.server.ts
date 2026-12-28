@@ -23,12 +23,17 @@ export const load: PageServerLoad = async (event) => {
 		// User already has an account, redirect to projects
 		throw redirect(303, '/projects');
 	}
-	const normalizedEmail = session.email.trim().toLowerCase();
 	const providers = getProviderAvailability();
-	const [registeredEmail] = await event.locals.db
-		.select({ id: user.id })
-		.from(user)
-		.where(and(eq(normalizedUserEmail, normalizedEmail), isNull(user.deletedAt)));
+	// Only an owner of the address may learn whether it is registered.
+	let requiresMagicLink = false;
+	if (session.emailVerified) {
+		const normalizedEmail = session.email.trim().toLowerCase();
+		const [registeredEmail] = await event.locals.db
+			.select({ id: user.id })
+			.from(user)
+			.where(and(eq(normalizedUserEmail, normalizedEmail), isNull(user.deletedAt)));
+		requiresMagicLink = Boolean(registeredEmail);
+	}
 
 	// Return user info from session to pre-fill form
 	return {
@@ -43,6 +48,6 @@ export const load: PageServerLoad = async (event) => {
 			url.searchParams.get('error') === 'email-verification'
 				? 'メール確認が必要です。確認リンクを送信してください。'
 				: undefined,
-		requiresMagicLink: Boolean(registeredEmail)
+		requiresMagicLink
 	};
 };

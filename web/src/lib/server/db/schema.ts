@@ -82,12 +82,6 @@ export const authVerification = sqliteTable(
 	(table) => [index('auth_verification_identifier_index').on(table.identifier)]
 );
 
-export const task = sqliteTable('task', {
-	id: integer('id').primaryKey({ autoIncrement: true }),
-	title: text('title').notNull(),
-	priority: integer('priority').notNull().default(1)
-});
-
 export const organization = sqliteTable(
 	'organization',
 	{
@@ -166,6 +160,31 @@ export const organizationInvitation = sqliteTable(
 			.on(table.organizationId, table.email)
 			.where(sql`${table.status} = 'pending'`),
 		index('organization_invitation_email_status_index').on(table.email, table.status)
+	]
+);
+
+/**
+ * One row per invitation attempt, used only to enforce the rolling rate limits. It holds no
+ * invitee data and no foreign keys, so deleting an organization does not reset a user's count.
+ */
+export const organizationInvitationAttempt = sqliteTable(
+	'organization_invitation_attempt',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		organizationId: integer('organization_id').notNull(),
+		/** Better Auth user ID of the inviter. */
+		inviterAuthUserId: text('inviter_auth_user_id').notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull()
+	},
+	(table) => [
+		index('organization_invitation_attempt_organization_index').on(
+			table.organizationId,
+			table.createdAt
+		),
+		index('organization_invitation_attempt_inviter_index').on(
+			table.inviterAuthUserId,
+			table.createdAt
+		)
 	]
 );
 

@@ -13,9 +13,15 @@ import {
 import type { Actions, PageServerLoad } from './$types';
 import { isDuplicateUserEmailError } from '#lib/server/services/unique-constraint-errors.js';
 import {
+	createOrganizationRepository,
+	deleteOrganization,
 	hasOtherActiveOwner,
 	updateOrganizationMemberRole
 } from '#lib/server/services/organization.js';
+import {
+	INVITATION_ATTEMPT_LIMIT_ERROR,
+	reserveInvitationAttempt
+} from '#lib/server/services/organization-invitation.js';
 
 const LAST_OWNER_ERROR = '組織には少なくとも1人のオーナーが必要です';
 const ROLE_CHANGED_ERROR =
@@ -106,6 +112,16 @@ export const actions: Actions = {
 
 		if (!email || typeof email !== 'string' || !validateEmail(email)) {
 			return fail(400, { error: '有効なメールアドレスを入力してください' });
+		}
+
+		// Before any check on the address, so a limited caller learns nothing about it.
+		const reserved = await reserveInvitationAttempt(locals.db, {
+			organizationId: org.id,
+			inviterAuthUserId: session.uid,
+			now: new Date()
+		});
+		if (!reserved) {
+			return fail(429, { error: INVITATION_ATTEMPT_LIMIT_ERROR });
 		}
 
 		const memberRole = typeof role === 'string' && validateMemberRole(role) ? role : 'member';
@@ -326,21 +342,72 @@ export const actions: Actions = {
 		}
 
 		try {
+			// 権限は対象の現在の権限で判定しているため、判定後に権限が変わった場合は削除しない。
 			const removed = await locals.db
 				.update(user)
 				.set({ deletedAt: new Date() })
 				.where(
-					and(eq(user.id, targetUserIdNum), eq(user.organizationId, org.id), isNull(user.deletedAt))
+					and(
+						eq(user.id, targetUserIdNum),
+						eq(user.organizationId, org.id),
+						eq(user.role, targetUser.role),
+						isNull(user.deletedAt)
+					)
 				)
 				.returning({ id: user.id });
 
 			if (removed.length === 0) {
-				return fail(404, { error: 'ユーザーが見つかりません' });
+				const [currentTarget] = await locals.db
+					.select({ id: user.id })
+					.from(user)
+					.where(
+						and(
+							eq(user.id, targetUserIdNum),
+							eq(user.organizationId, org.id),
+							isNull(user.deletedAt)
+						)
+					);
+				return currentTarget
+					? fail(409, { error: ROLE_CHANGED_ERROR })
+					: fail(404, { error: 'ユーザーが見つかりません' });
 			}
 		} catch {
 			return fail(500, { error: 'メンバーの削除に失敗しました' });
 		}
 
 		return { success: true };
+	},
+
+	delete: async ({ params, locals }) => {
+		const session = locals.session;
+		if (!session?.uid) {
+			return fail(401, { error: '認証が必要です' });
+		}
+
+		const [org] = await locals.db
+			.select()
+			.from(organization)
+			.where(and(eq(organization.slug, params.slug), isNull(organization.deletedAt)));
+
+		if (!org) {
+			return fail(404, { error: '組織が見つかりません' });
+		}
+
+		const currentUser = await resolveCurrentUser(locals, org.id);
+
+		if (!currentUser) {
+			return fail(403, { error: '権限がありません' });
+		}
+
+		const result = await deleteOrganization(createOrganizationRepository(locals.db), {
+			organizationId: org.id,
+			requestingUserId: currentUser.id
+		});
+
+		if (!result.success) {
+			return fail(403, { error: result.error });
+		}
+
+		throw redirect(303, '/organizations');
 	}
 };
