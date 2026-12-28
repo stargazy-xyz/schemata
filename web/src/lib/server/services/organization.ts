@@ -157,7 +157,10 @@ export function createOrganizationRepository(db: DbClient): OrganizationReposito
 							eq(organizationInvitation.status, 'pending')
 						)
 					),
-				db.update(organization).set({ deletedAt }).where(eq(organization.id, organizationId))
+				db
+					.update(organization)
+					.set({ deletedAt })
+					.where(and(eq(organization.id, organizationId), isNull(organization.deletedAt)))
 			]);
 		}
 	};

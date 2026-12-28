@@ -25,6 +25,23 @@ vi.mock('#lib/server/services/organization.js', async (importOriginal) => {
 	};
 });
 
+const afterTargetRead = vi.hoisted(() => ({
+	run: async (): Promise<void> => undefined
+}));
+
+// Simulates another request changing the target's role right after the membership was read for authorization.
+vi.mock('#lib/server/services/organization-membership.js', async (importOriginal) => {
+	const original = await importOriginal<typeof import('./organization-membership')>();
+	return {
+		...original,
+		findMembershipByUserId: async (...args: Parameters<typeof original.findMembershipByUserId>) => {
+			const found = await original.findMembershipByUserId(...args);
+			await afterTargetRead.run();
+			return found;
+		}
+	};
+});
+
 describe('updateRole when the target role changes concurrently', () => {
 	let dispose: (() => Promise<void>) | undefined;
 	let db: DbClient;
@@ -120,5 +137,55 @@ describe('updateRole when the target role changes concurrently', () => {
 				)
 			);
 		expect(savedTarget.role).toBe('owner');
+	});
+	it('returns 409 and keeps the member when the target role changed before removal', async () => {
+		const [createdOrganization] = await db
+			.insert(organization)
+			.values({ name: 'Remove race organization', slug: 'remove-race-action' })
+			.returning({ id: organization.id });
+		await createVerifiedUser('remove-race-owner', 'owner', createdOrganization.id);
+		await createVerifiedUser('remove-race-admin', 'admin', createdOrganization.id);
+		const targetId = await createVerifiedUser(
+			'remove-race-target',
+			'member',
+			createdOrganization.id
+		);
+		afterTargetRead.run = async () => {
+			await db
+				.update(organizationMember)
+				.set({ role: 'owner' })
+				.where(
+					and(
+						eq(organizationMember.userId, targetId),
+						eq(organizationMember.organizationId, createdOrganization.id)
+					)
+				);
+			afterTargetRead.run = async () => undefined;
+		};
+
+		const formData = new FormData();
+		formData.set('targetUserId', String(targetId));
+		const result = await memberActions.remove({
+			request: new Request('https://example.test/organizations/remove-race-action/members', {
+				method: 'POST',
+				body: formData
+			}),
+			params: { slug: 'remove-race-action' },
+			locals: {
+				session: {
+					uid: 'remove-race-admin-auth',
+					email: 'remove-race-admin@example.test',
+					emailVerified: true
+				},
+				db
+			}
+		} as Parameters<typeof memberActions.remove>[0]);
+
+		expect(result).toMatchObject({ status: 409 });
+		const [membership] = await db
+			.select({ role: organizationMember.role, deletedAt: organizationMember.deletedAt })
+			.from(organizationMember)
+			.where(eq(organizationMember.userId, targetId));
+		expect(membership).toEqual({ role: 'owner', deletedAt: null });
 	});
 });

@@ -79,6 +79,8 @@
 - 組織の権限判定は、対象組織の `deleted_at IS NULL` の行だけで行う。他組織のロールは権限に影響しない
 - 再参加は新しい行を作る（論理削除済みの行は再利用しない）
 
+インデックス:
+
 | 名前                                          | 対象                       | 種別                               |
 | --------------------------------------------- | -------------------------- | ---------------------------------- |
 | `organization_member_active_unique`           | `organization_id`, `user_id` | UNIQUE、`WHERE deleted_at IS NULL` |
@@ -197,7 +199,7 @@ SvelteKit テンプレート由来で、アプリコードから参照してい�
 - `0004_thin_victor_mancha.sql`: `user.email` と `user.auth_user_id` の UNIQUE を論理削除行を除く部分ユニークインデックスへ置き換え、`user.organization_id` と `project.user_id` にインデックスを作成
 - `0005_fast_clint_barton.sql`: `organization_invitation` テーブルと、承諾待ち招待の部分ユニークインデックス、宛先と状態のインデックスを作成
 - `0006_new_skrulls.sql`: `organization.slug` の UNIQUE を論理削除行を除く部分ユニークインデックスへ置き換え
-- `0007_organization_member.sql`: `organization_member` テーブルとインデックスを作成し、`user.organization_id` を持つ生存ユーザーの所属を移す
+- `0007_organization_member.sql`: `organization_member` テーブルとインデックスを作成し、`user.organization_id` を持つ生存ユーザー・生存組織の所属を移す
 - 生成: `pnpm run db:generate`（`drizzle-kit generate`）
 - ローカル適用: `pnpm run db:migrate`（`wrangler d1 migrations apply DB --local`）
 - スキーマを変更したら **同一コミットで** このドキュメントとマイグレーションを更新する（`.claude/rules/common/doc-sync.md`）

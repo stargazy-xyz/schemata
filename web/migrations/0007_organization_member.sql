@@ -18,4 +18,5 @@ FROM `user`
 INNER JOIN `organization` ON `organization`.`id` = `user`.`organization_id`
 WHERE `user`.`organization_id` IS NOT NULL
 	AND `user`.`deleted_at` IS NULL
-	AND `organization`.`deleted_at` IS NULL;
+	AND `organization`.`deleted_at` IS NULL
+ORDER BY `user`.`id`;

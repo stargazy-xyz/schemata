@@ -320,6 +320,8 @@ export const actions: Actions = {
 						and(
 							eq(organizationMember.userId, targetUserIdNum),
 							eq(organizationMember.organizationId, org.id),
+							// Only remove the member whose role was authorized; a concurrent role change must not be overridden.
+							eq(organizationMember.role, targetUser.role),
 							isNull(organizationMember.deletedAt)
 						)
 					)
@@ -350,6 +352,13 @@ export const actions: Actions = {
 			]);
 
 			if (removed.length === 0) {
+				const currentTarget = await findMembershipByUserId(locals.db, {
+					userId: targetUserIdNum,
+					organizationId: org.id
+				});
+				if (currentTarget && currentTarget.role !== targetUser.role) {
+					return fail(409, { error: ROLE_CHANGED_ERROR });
+				}
 				return fail(404, { error: 'ユーザーが見つかりません' });
 			}
 		} catch {
