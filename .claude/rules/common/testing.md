@@ -3,8 +3,8 @@ paths:
   - "web/src/**/*.test.ts"
   - "web/src/**/*.spec.ts"
   - "web/src/**/*.e2e.ts"
-  - "dbml-studio/src/**/*.test.ts"
-  - "dbml-studio/src/**/*.spec.ts"
+  - "schemata-desktop/src/**/*.test.ts"
+  - "schemata-desktop/src/**/*.spec.ts"
 ---
 
 # testing（テスト方針の正本）
@@ -17,7 +17,7 @@ paths:
 | 領域 | ユニット | E2E | その他 |
 |---|---|---|---|
 | `web/` | Vitest（`pnpm run test:unit --run`） | e2e-dev（`pnpm run test:e2e`） | — |
-| `dbml-studio/` | Vitest（`pnpm run test`） | — | — |
+| `schemata-desktop/` | Vitest（`pnpm run test`） | — | — |
 
 ## TDD サイクル
 

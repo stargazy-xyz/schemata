@@ -2,7 +2,7 @@
 
 正本は `web/src/lib/server/db/schema.ts`（Drizzle）。Cloudflare D1（SQLite）を使用し、日時は Unix epoch ミリ秒の整数として保存する。アプリからはリクエストごとの D1 binding を使う。マイグレーションは `web/migrations/`。
 
-`dbml-studio/` は DB を持たない。
+`schemata-desktop/` は DB を持たない。
 
 ## テーブル
 

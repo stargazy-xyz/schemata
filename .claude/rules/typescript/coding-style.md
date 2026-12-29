@@ -2,8 +2,8 @@
 paths:
   - "web/src/**/*.ts"
   - "web/src/**/*.tsx"
-  - "dbml-studio/src/**/*.ts"
-  - "dbml-studio/src/**/*.tsx"
+  - "schemata-desktop/src/**/*.ts"
+  - "schemata-desktop/src/**/*.tsx"
 ---
 
 # typescript/coding-style（TypeScript 規約の正本）

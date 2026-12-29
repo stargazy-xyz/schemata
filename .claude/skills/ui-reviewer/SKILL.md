@@ -5,7 +5,7 @@ description: Review a user-visible UI change on the rendered screen. Not for bac
 
 # UI Reviewer
 
-対象: `web/`（SvelteKit）、`dbml-studio/`（Tauri）
+対象: `web/`（SvelteKit）、`schemata-desktop/`（Tauri）
 
 1. 変更した画面を実際に表示する。表示できない場合は理由を報告し、確認済みにしない。
 2. 通常、空、読み込み中、エラーの状態を確認する。

@@ -3,8 +3,8 @@ paths:
   - "web/src/**/*.svelte"
   - "web/src/**/*.css"
   - "web/src/routes/**"
-  - "dbml-studio/src/**/*.svelte"
-  - "dbml-studio/src/**/*.css"
+  - "schemata-desktop/src/**/*.svelte"
+  - "schemata-desktop/src/**/*.css"
   - "docs/design.md"
 ---
 
@@ -55,7 +55,7 @@ paths:
 
 ## Modern Web Guidance
 
-`web/`・`dbml-studio/` の HTML / CSS / クライアント JS を書くときは、`modern-web-guidance` スキル（`.agents/skills/modern-web-guidance`、Claude Code は `.claude/skills/modern-web-guidance`）で現行の Web プラットフォーム API と実装パターンを検索する。色・書体などプロジェクトのデザイン上の決まりと食い違うときは、プロジェクトの決まりを優先する。
+`web/`・`schemata-desktop/` の HTML / CSS / クライアント JS を書くときは、`modern-web-guidance` スキル（`.agents/skills/modern-web-guidance`、Claude Code は `.claude/skills/modern-web-guidance`）で現行の Web プラットフォーム API と実装パターンを検索する。色・書体などプロジェクトのデザイン上の決まりと食い違うときは、プロジェクトの決まりを優先する。
 
 スキルは `skills-lock.json` で固定し、更新は `npx skills` で行う。CLI（`npx -y modern-web-guidance@latest`）は、npm レジストリに接続できないとき `npx --offline -y modern-web-guidance@latest` を使う。利用状況の送信はリポジトリ直下の `.mwgrc` で無効にしている。CLI を実行できないときは、`.agents/skills/modern-web-guidance/guides/` の該当ファイルを直接読む。
 

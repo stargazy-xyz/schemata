@@ -11,7 +11,7 @@ description: dbml-editor のコードベースに素早く入るためのオン�
 | ディレクトリ | 内容 |
 |---|---|
 | `web/` | SvelteKit Web アプリ（Cloudflare Workers / D1 / Drizzle / Better Auth / shadcn+Tailwind4） |
-| `dbml-studio/` | SvelteKit + Tauri デスクトップアプリ |
+| `schemata-desktop/` | SvelteKit + Tauri デスクトップアプリ |
 | `.claude/` | Claude Code ハーネス（rules/hooks/agents/commands/workflows/skills） |
 | `.codex/` | 管理セッション（タスク分解・検証） |
 | `.github/` | PR テンプレート |

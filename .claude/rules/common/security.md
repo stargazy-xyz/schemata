@@ -2,8 +2,8 @@
 paths:
   - "web/src/**"
   - "web/.env.example"
-  - "dbml-studio/src/**"
-  - "dbml-studio/src-tauri/**"
+  - "schemata-desktop/src/**"
+  - "schemata-desktop/src-tauri/**"
 ---
 
 # security（セキュリティの正本）

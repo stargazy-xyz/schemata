@@ -17,7 +17,7 @@
 
 秘密情報をコードに直書きしないこと。ルートと `web/` の `.env` / `.env.*` の読み取りは permissions.deny で禁止されている。
 
-`dbml-studio/` の実行時に環境変数はない。リリースビルドの Secrets / Variables は「リリース（dbml-studio）」節を参照。
+`schemata-desktop/` の実行時に環境変数はない。リリースビルドの Secrets / Variables は「リリース（dbml-studio）」節を参照。
 
 ## ローカル実行
 
@@ -43,7 +43,7 @@ docker compose -p schemata-web-<worktree名> down -v
 
 Compose の既定のプロジェクト名は `web` で、どの worktree でも同じになる。`-p` には worktree ごとに異なる名前（小文字の英数字、`-`、`_`）を指定する。コンテナ、イメージ、Volume はプロジェクトごとに分かれる。ホスト側の既定ポートは 5173 で、同時に起動するときは `WEB_PORT=5174` のように変える。ポートを変えてログインを確認するときは、`BETTER_AUTH_URL` も同じポートにする。
 
-### dbml-studio/
+### schemata-desktop/
 
 ```bash
 pnpm run tauri:dev
@@ -54,7 +54,7 @@ pnpm run tauri:dev
 | 領域           | 型/静的検査      | Lint / 整形                         | テスト                                                                     |
 | -------------- | ---------------- | ----------------------------------- | -------------------------------------------------------------------------- |
 | `web/`         | `pnpm run check` | `pnpm run lint` / `pnpm run format` | `pnpm run test:unit --run` / `pnpm run test:e2e` / `pnpm run test`（両方） |
-| `dbml-studio/` | `pnpm run check` | なし（lint・整形スクリプト未設定）  | `pnpm run test` / `pnpm run test:e2e`                                      |
+| `schemata-desktop/` | `pnpm run check` | なし（lint・整形スクリプト未設定）  | `pnpm run test` / `pnpm run test:e2e`                                      |
 | `packages/dbml-editor/` | `pnpm run check` | `pnpm run lint` | `pnpm run test` |
 
 コード変更後は **対象テスト → `pnpm run build`（`web/` は `check` に必要な生成物を作る） → `pnpm run check` → `pnpm run lint` → 全テスト** をすべて通す。UI を変更した場合は日本語フォントを確認したうえで Playwright のスクリーンショットを撮る。
@@ -68,7 +68,7 @@ Vitest は2プロジェクトに分かれる（`web/vite.config.ts`）。アサ�
 | `client`     | `src/**/*.svelte.{test,spec}.{js,ts}`（`src/lib/server/**` を除外） | Playwright Chromium（headless） |
 | `server`     | `src/**/*.{test,spec}.{js,ts}`（`*.svelte.*` を除外）               | Node                            |
 
-E2E は e2e-dev（`web/e2e/**/*.e2e.ts`、設定は `web/e2e.config.ts`）。`pnpm run dev --port 3300` を起動し（起動済みなら再利用）、`E2E_BASE_URL` を指定すると外部 URL を対象にする。`dbml-studio/` も同様に `e2e/**/*.e2e.ts`（port 3310）を `pnpm run test:e2e` で実行する。
+E2E は e2e-dev（`web/e2e/**/*.e2e.ts`、設定は `web/e2e.config.ts`）。`pnpm run dev --port 3300` を起動し（起動済みなら再利用）、`E2E_BASE_URL` を指定すると外部 URL を対象にする。`schemata-desktop/` も同様に `e2e/**/*.e2e.ts`（port 3310）を `pnpm run test:e2e` で実行する。
 
 ユニットテストは対象モジュールと同じディレクトリに `*.spec.ts`（Svelte コンポーネントは `*.svelte.spec.ts`）として置く。`src/lib/server/` の D1 を使うテストは、Wrangler の `getPlatformProxy` でメモリ上のローカル D1 を起動し、`web/migrations/meta/_journal.json` に載った migration をすべて適用してから実行する（`web/src/lib/server/db/local-d1-migrations.ts`）。
 
@@ -95,7 +95,7 @@ E2E は e2e-dev（`web/e2e/**/*.e2e.ts`、設定は `web/e2e.config.ts`）。`pn
 
 ### 手順
 
-1. `dbml-studio/package.json`、`dbml-studio/src-tauri/tauri.conf.json`、`dbml-studio/src-tauri/Cargo.toml` の version を同じ値にして main へマージする。
+1. `schemata-desktop/package.json`、`schemata-desktop/src-tauri/tauri.conf.json`、`schemata-desktop/src-tauri/Cargo.toml` の version を同じ値にして main へマージする。
 2. main のコミットにタグ `studio-vX.Y.Z` を付けて push する。Environment `release` に承認者を設定していれば、承認後にジョブが進む。
 3. ワークフローが次を検証する。
    - タグ形式、タグのコミットが `origin/main` に含まれること、3ファイルの version がタグと一致すること。失敗したら draft Release を作らない

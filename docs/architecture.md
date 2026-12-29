@@ -15,7 +15,7 @@
 | i18n | Paraglide（`@inlang/paraglide-js`、`ja` / `en` / `es`。既定は `ja`） |
 | テスト | Vitest（client/server の2プロジェクト）、Playwright |
 
-### dbml-studio/
+### schemata-desktop/
 
 | 領域 | 採用 |
 |---|---|
@@ -29,9 +29,9 @@
 
 ### packages/dbml-editor/
 
-`@schemata/dbml-editor`。web/ と dbml-studio/ が共有する DBML エディタ（コードエディタ、ER 図、分割レイアウト、保存状態表示、DBML の妥当性検証）。ビルドせずソースのまま配布し（`svelte` export 条件）、各アプリのバンドラーが取り込む。Tailwind のクラスはパッケージのソースにも書かれるため、各アプリの `src/routes/layout.css` に `@source` でパッケージを登録する。仕様は [dbml-editor.md](dbml-editor.md)。
+`@schemata/dbml-editor`。web/ と schemata-desktop/ が共有する DBML エディタ（コードエディタ、ER 図、分割レイアウト、保存状態表示、DBML の妥当性検証）。ビルドせずソースのまま配布し（`svelte` export 条件）、各アプリのバンドラーが取り込む。Tailwind のクラスはパッケージのソースにも書かれるため、各アプリの `src/routes/layout.css` に `@source` でパッケージを登録する。仕様は [dbml-editor.md](dbml-editor.md)。
 
-パッケージマネージャは **pnpm に統一**し、リポジトリ直下の `pnpm-workspace.yaml`（`web` / `dbml-studio` / `packages/*`）で束ねる。ロックファイルは直下の `pnpm-lock.yaml` の1つ（`pnpm@12.28.0`）。
+パッケージマネージャは **pnpm に統一**し、リポジトリ直下の `pnpm-workspace.yaml`（`web` / `schemata-desktop` / `packages/*`）で束ねる。ロックファイルは直下の `pnpm-lock.yaml` の1つ（`pnpm@12.28.0`）。
 
 ## web/ の層構造
 

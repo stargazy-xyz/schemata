@@ -18,9 +18,9 @@ pnpm run test:unit --run
 pnpm run test:e2e       # e2e-dev
 ```
 
-## dbml-studio/ の手順
+## schemata-desktop/ の手順
 ```bash
-cd dbml-studio
+cd schemata-desktop
 pnpm run check
 pnpm run test
 pnpm run build

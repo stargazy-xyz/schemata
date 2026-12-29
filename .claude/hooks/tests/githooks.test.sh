@@ -20,7 +20,7 @@ export PATH="$TMP/bin:$PATH" FAKE_PNPM_LOG="$TMP/pnpm.log"
 new_repo() { # <名前>: .githooks を hooksPath に固定した一時リポジトリを作る
   local dir="$TMP/$1"
   make_repo "$dir" main
-  mkdir -p "$dir/web" "$dir/dbml-studio" "$dir/docs"
+  mkdir -p "$dir/web" "$dir/schemata-desktop" "$dir/docs"
   cp -r "$GITHOOKS" "$dir/.githooks"
   git -C "$dir" config core.hooksPath .githooks
   git -C "$dir" config user.name t
@@ -54,12 +54,12 @@ echo 'a' > "$R/web/a.ts"; git -C "$R" add -A
 FAKE_PNPM_RC=1 try_commit "$R" 1 1 "web の検査が失敗したらコミットを止める"
 
 R=$(new_repo c4)
-echo 'a' > "$R/dbml-studio/b.ts"; git -C "$R" add -A
+echo 'a' > "$R/schemata-desktop/b.ts"; git -C "$R" add -A
 FAKE_PNPM_RC=0 try_commit "$R" 0 0 "dbml-studio の変更で pnpm run check が通れば成功"
 grep -q 'run check' "$FAKE_PNPM_LOG" && PASS=$((PASS + 1)) || { FAIL=$((FAIL + 1)); echo "FAIL: dbml-studio で pnpm run check を呼んでいない" >&2; }
 
 R=$(new_repo c5)
-echo 'a' > "$R/dbml-studio/b.ts"; git -C "$R" add -A
+echo 'a' > "$R/schemata-desktop/b.ts"; git -C "$R" add -A
 FAKE_PNPM_RC=1 try_commit "$R" 1 1 "dbml-studio の検査が失敗したらコミットを止める"
 
 # 日本語・空白を含むパス(-z で渡している)
@@ -98,8 +98,8 @@ grep -q -- '--check ./--help.ts' "$FAKE_PNPM_LOG" && PASS=$((PASS + 1)) || { FAI
 
 # dbml-studio は、svelte-check の対象外(Rust など)だけの変更では実行しない
 R=$(new_repo c11)
-mkdir -p "$R/dbml-studio/src-tauri/src"
-echo 'fn main(){}' > "$R/dbml-studio/src-tauri/src/main.rs"
+mkdir -p "$R/schemata-desktop/src-tauri/src"
+echo 'fn main(){}' > "$R/schemata-desktop/src-tauri/src/main.rs"
 git -C "$R" add -A
 FAKE_PNPM_RC=1 try_commit "$R" 1 0 "dbml-studio の Rust だけの変更では pnpm run check を呼ばない"
 

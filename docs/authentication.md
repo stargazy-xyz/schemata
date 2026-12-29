@@ -1,6 +1,6 @@
 # 認証とサインアップ
 
-対象は `web/` のみ。`dbml-studio/` に認証はない。認証基盤は Better Auth、認証データは Cloudflare D1 に保存する。
+対象は `web/` のみ。`schemata-desktop/` に認証はない。認証基盤は Better Auth、認証データは Cloudflare D1 に保存する。
 
 ## ログイン方式
 

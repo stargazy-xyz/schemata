@@ -3,7 +3,7 @@
 	"version": "0.0.0",
 	"private": true,
 	"type": "module",
-	"description": "web/ と dbml-studio/ が共有する DBML エディタ（コードエディタ・ER 図・分割レイアウト）",
+	"description": "web/ と schemata-desktop/ が共有する DBML エディタ（コードエディタ・ER 図・分割レイアウト）",
 	"svelte": "./src/index.ts",
 	"exports": {
 		".": {

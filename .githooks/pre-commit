@@ -1,7 +1,7 @@
 #!/bin/bash
 # コミット前の検査。ステージ済みの変更だけを対象にする。
 #   web/          : prettier --check(ステージ済みの追加・変更・名前変更ファイル)
-#   dbml-studio/  : pnpm run check(svelte-check。prettier 未導入のため)
+#   schemata-desktop/  : pnpm run check(svelte-check。prettier 未導入のため)
 # 全量の lint / テストは /ci-all で担保する。Claude Code に依存せず、git 自体が実行する。
 set -euo pipefail
 LC_ALL=C
@@ -17,7 +17,7 @@ while IFS= read -r -d '' path; do
     # prettier が解析できる拡張子だけを渡す(.sql や Dockerfile は No parser で失敗する)。
     # 先頭が - のパスがオプションとして解釈されないよう、./ を前置きする
     web/*.ts | web/*.js | web/*.svelte | web/*.json | web/*.css | web/*.md) web_files+=("./${path#web/}") ;;
-    dbml-studio/*.ts | dbml-studio/*.js | dbml-studio/*.svelte) studio=1 ;;
+    schemata-desktop/*.ts | schemata-desktop/*.js | schemata-desktop/*.svelte) studio=1 ;;
   esac
 done < <(git diff --cached --name-only --diff-filter=ACMR -z)
 
@@ -30,8 +30,8 @@ if [ "${#web_files[@]}" -gt 0 ]; then
 fi
 
 if [ "$studio" -eq 1 ]; then
-  echo "[pre-commit] dbml-studio/: pnpm run check" >&2
-  (cd dbml-studio && pnpm run check) || {
+  echo "[pre-commit] schemata-desktop/: pnpm run check" >&2
+  (cd schemata-desktop && pnpm run check) || {
     echo "[pre-commit] dbml-studio の pnpm run check に失敗しました。原因を修正してからコミットしてください。" >&2
     exit 1
   }

@@ -2,9 +2,9 @@
 paths:
   - "web/src/**/*.svelte"
   - "web/src/**/*.svelte.ts"
-  - "dbml-studio/src/**/*.svelte"
-  - "dbml-studio/src/**/*.svelte.ts"
-  - "dbml-studio/src-tauri/**/*.rs"
+  - "schemata-desktop/src/**/*.svelte"
+  - "schemata-desktop/src/**/*.svelte.ts"
+  - "schemata-desktop/src-tauri/**/*.rs"
 ---
 
 # svelte/patterns（Svelte/SvelteKit 規約の正本）
@@ -26,7 +26,7 @@ paths:
 - shadcn・Tailwind・色トークンは `.agents/rules/coding.md` の「Svelte と UI」節に従う（`components.json` 準拠）
 - ダークモード対応を壊さない
 
-## Tauri（dbml-studio/）
+## Tauri（schemata-desktop/）
 
 - Tauri 固有 API（`@tauri-apps/*`）はデスクトップアプリ内に閉じる。`web/` と共有する純粋ロジックへ持ち込まない
 - ファイルシステム等のネイティブ機能は境界に寄せ、ドメインロジックは純粋関数に保つ

@@ -23,7 +23,7 @@ paths:
 
 変更ファイルのパスで判定し、最も高い区分を採用する。
 
-- **R2（高）**: `web/src/auth.ts`、`web/src/hooks.server.ts`、`web/src/lib/server/**`、`web/src/routes/**/*.server.ts`、`web/src/routes/**/+server.ts`、`web/migrations/**`、`web/drizzle.config.ts`、`web/wrangler*.jsonc*`、`dbml-studio/src-tauri/**`、`.claude/settings.json`、`.claude/hooks/**`、`.github/**`、`.mcp.json`、`.cursor/**`
+- **R2（高）**: `web/src/auth.ts`、`web/src/hooks.server.ts`、`web/src/lib/server/**`、`web/src/routes/**/*.server.ts`、`web/src/routes/**/+server.ts`、`web/migrations/**`、`web/drizzle.config.ts`、`web/wrangler*.jsonc*`、`schemata-desktop/src-tauri/**`、`.claude/settings.json`、`.claude/hooks/**`、`.github/**`、`.mcp.json`、`.cursor/**`
 - **R0（低）**: `docs/**` と、ハーネス文書（下記）以外の `*.md`。およびコメントだけの変更
 - **R1（中）**: R2・R0 のどちらにも当たらないものすべて。ハーネス文書（`AGENTS.md`、`CLAUDE.md`、`GEMINI.md`、`REVIEW.md`、`.cursorrules`、R2 以外の `.claude/**`・`.agents/**`・`.codex/**`・`.gemini/**`）は全エージェントの挙動に効くため R1 とする
 
