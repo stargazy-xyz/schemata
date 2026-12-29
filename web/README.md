@@ -2,7 +2,7 @@
 
 DBML をテキストと ER 図の双方向で編集する Web アプリ。SvelteKit + Cloudflare Workers で動作し、Cloudflare D1 にプロジェクトを保存する。
 
-デスクトップ版は `../dbml-studio/`。仕様の正本は `../docs/` を参照する。
+デスクトップ版は `../schemata-desktop/`。仕様の正本は `../docs/` を参照する。
 
 - 全体像: [../docs/overview.md](../docs/overview.md)
 - 認証・サインアップ: [../docs/authentication.md](../docs/authentication.md)

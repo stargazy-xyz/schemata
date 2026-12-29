@@ -52,9 +52,9 @@ jobs:
             exit 1
           fi
 
-          package_version="$(jq -r .version dbml-studio/package.json)"
-          tauri_version="$(jq -r .version dbml-studio/src-tauri/tauri.conf.json)"
-          cargo_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' dbml-studio/src-tauri/Cargo.toml | head -n 1)"
+          package_version="$(jq -r .version schemata-desktop/package.json)"
+          tauri_version="$(jq -r .version schemata-desktop/src-tauri/tauri.conf.json)"
+          cargo_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' schemata-desktop/src-tauri/Cargo.toml | head -n 1)"
 
           for pair in "package.json=$package_version" "tauri.conf.json=$tauri_version" "Cargo.toml=$cargo_version"; do
             if [[ "${pair#*=}" != "$version" ]]; then
@@ -233,7 +233,7 @@ jobs:
 
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: dbml-studio/src-tauri
+          workspaces: schemata-desktop/src-tauri
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --filter dbml-studio...
@@ -252,7 +252,7 @@ jobs:
           SIGNING_PROFILE: ${{ vars.AZURE_ARTIFACT_SIGNING_PROFILE }}
         run: |
           set -euo pipefail
-          config_path="dbml-studio/src-tauri/tauri.release.conf.json"
+          config_path="schemata-desktop/src-tauri/tauri.release.conf.json"
 
           # 更新鍵の公開鍵はリポジトリではなく Environment の Variable から注入する。
           jq -n --arg pubkey "$UPDATER_PUBKEY" \
@@ -298,7 +298,7 @@ jobs:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
         with:
-          projectPath: dbml-studio
+          projectPath: schemata-desktop
           tauriScript: pnpm tauri
           owner: ${{ env.DISTRIBUTION_OWNER }}
           repo: ${{ env.DISTRIBUTION_REPO }}

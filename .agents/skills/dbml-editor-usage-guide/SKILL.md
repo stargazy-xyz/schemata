@@ -6,7 +6,7 @@ description: dbml-editor のエージェントハーネス早見表。コマン�
 > ## ⚠️ dbml-editor 固有ガイダンス（最優先）
 > - 正本の向き: **実装規約は `AGENTS.md`**、コミット規約は `.cursorrules`、詳細規約は `AGENTS.md` の表で条件に当てはまる `.agents/rules/*.md` と `.claude/rules/**`
 > - パッケージマネージャは **pnpm 統一**。npm/bun/yarn 禁止
-> - `web/`（SvelteKit+Cloudflare Workers）と `dbml-studio/`（SvelteKit+Tauri）は独立プロジェクト
+> - `web/`（SvelteKit+Cloudflare Workers）と `schemata-desktop/`（SvelteKit+Tauri）は独立プロジェクト
 
 ## コマンド早見表
 
@@ -35,7 +35,7 @@ take-task → plan → tdd → ci-all → code-review
 | 領域 | 検証 |
 |---|---|
 | web/ | `pnpm run build` → `pnpm run check` → `pnpm run lint` → `pnpm run test:unit --run`（UI変更時 `test:e2e`） |
-| dbml-studio/ | `pnpm run check` → `pnpm run test` |
+| schemata-desktop/ | `pnpm run check` → `pnpm run test` |
 
 ## 正本の所在
 

@@ -1,7 +1,7 @@
 ---
 paths:
   - "web/src/**"
-  - "dbml-studio/src/**"
+  - "schemata-desktop/src/**"
 ---
 
 # coding-style（共通コーディング原則）
@@ -21,7 +21,7 @@ paths:
 | 領域 | 型/静的検査 | Lint/整形 | テスト |
 |---|---|---|---|
 | `web/` | `pnpm run check` | `pnpm run lint` / `pnpm run format` | `pnpm run test:unit --run` / `pnpm run test:e2e` |
-| `dbml-studio/` | `pnpm run check` | なし（lint・整形スクリプト未設定） | `pnpm run test` |
+| `schemata-desktop/` | `pnpm run check` | なし（lint・整形スクリプト未設定） | `pnpm run test` |
 
 ## ファイルサイズ
 

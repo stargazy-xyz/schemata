@@ -1,6 +1,6 @@
 # DBML エディタ仕様（両アプリ共通）
 
-`web/` と `dbml-studio/` で同一の仕様。実装は共有パッケージ `packages/dbml-editor`（`@schemata/dbml-editor`）に1つだけ置き、両アプリが `workspace:*` で参照する。コンポーネントは `src/components/`（`DbmlCodeEditor.svelte` / `DbmlDiagram.svelte` / `SplitPane.svelte` / `EditorStatus.svelte` / `HelpTooltip.svelte`）、純粋ロジックは `src/`（`dbml-validator.ts` / `editor-layout.ts`）と `src/components/`（`dbml-diagram-*.ts`）にあり、コンポーネントと `validateDbml` / `editor-layout` / `editor-messages` は `src/index.ts` から公開する。
+`web/` と `schemata-desktop/` で同一の仕様。実装は共有パッケージ `packages/dbml-editor`（`@schemata/dbml-editor`）に1つだけ置き、両アプリが `workspace:*` で参照する。コンポーネントは `src/components/`（`DbmlCodeEditor.svelte` / `DbmlDiagram.svelte` / `SplitPane.svelte` / `EditorStatus.svelte` / `HelpTooltip.svelte`）、純粋ロジックは `src/`（`dbml-validator.ts` / `editor-layout.ts`）と `src/components/`（`dbml-diagram-*.ts`）にあり、コンポーネントと `validateDbml` / `editor-layout` / `editor-messages` は `src/index.ts` から公開する。
 
 アプリごとの差分は props で渡す。ブラウザ・Tauri・サーバー固有の API はパッケージに持ち込まない。
 
@@ -136,7 +136,7 @@ CodeMirror 6。有効な拡張:
 Ref: <fromTable>.<fromField> > <toTable>.<toField>
 ```
 
-`public` 以外のスキーマのテーブルは `<schema>.` を前置する。英数字とアンダースコアだけで構成されない（または数字で始まる）名前は `"` で囲む。追記後の DBML がパースできない場合は DBML を変更せず、ダイアグラム左上に `関連を追加できませんでした。DBMLを直接編集してください。`（`dbml-studio/` はローカライズ済み）を表示する。
+`public` 以外のスキーマのテーブルは `<schema>.` を前置する。英数字とアンダースコアだけで構成されない（または数字で始まる）名前は `"` で囲む。追記後の DBML がパースできない場合は DBML を変更せず、ダイアグラム左上に `関連を追加できませんでした。DBMLを直接編集してください。`（`schemata-desktop/` はローカライズ済み）を表示する。
 
 ### 削除の書き換え規則
 
@@ -150,7 +150,7 @@ Ref: <fromTable>.<fromField> > <toTable>.<toField>
 
 - インライン `ref` を削除すると、1行の設定リストは残りの設定を `, ` 区切りで組み直し、複数行の設定リストは残りの設定の改行とインデントを保つ。設定が残らなければ `[...]` ごと削除する
 - 書き換え後は **連続する空行を1行に圧縮し、末尾の空行を除去して改行1つで終える**（`cleanupDbml`）
-- 次の場合は DBML を変更せず、ダイアグラム左上に `ダイアグラムから削除できませんでした。DBMLを直接編集してください。`（`dbml-studio/` はローカライズ済み）を表示する: 書き換え後の DBML がパースできない、削除対象以外のテーブル・カラム・Ref の内容が変わる、削除する ref を含む設定リストにコメントがある
+- 次の場合は DBML を変更せず、ダイアグラム左上に `ダイアグラムから削除できませんでした。DBMLを直接編集してください。`（`schemata-desktop/` はローカライズ済み）を表示する: 書き換え後の DBML がパースできない、削除対象以外のテーブル・カラム・Ref の内容が変わる、削除する ref を含む設定リストにコメントがある
 
 ### カラム note のツールチップ
 
@@ -169,7 +169,7 @@ note を持つカラムにホバーすると、テーブル右外（テーブル
 ## i18n
 
 - エディタ内の文言（検索パネル、ダイアグラム、ヘルプ、エラー表示）は `editor-messages.ts` が `ja` / `en` / `es` を持ち、`DbmlCodeEditor` / `DbmlDiagram` / `HelpTooltip` の `locale` prop（既定 `ja`）で切り替える
-- `dbml-studio/` は自前の `i18n.ts` のロケールを `locale` に渡す。`web/` は Paraglide の `getLocale()` を `locale` に渡す
+- `schemata-desktop/` は自前の `i18n.ts` のロケールを `locale` に渡す。`web/` は Paraglide の `getLocale()` を `locale` に渡す
 - `SplitPane` の `tabletSplit`（既定 `true`）が `false` のとき、左右分割は幅 1024px 以上になる。`EditorStatus` の `statusClass` / `errorClass` で狭幅時の表示を呼び出し側が指定する
 
 ## 検証（`dbml-validator.ts`）
@@ -183,4 +183,4 @@ note を持つカラムにホバーすると、テーブル右外（テーブル
 利用箇所:
 
 - `web/`: 常時検証し、保存状態の横とコード欄にエラーを表示する。ローカルファイルの上書きには妥当な DBML が必要。プロジェクトの保存アクションもサーバ側で同じ関数を使い、不正な内容を拒否する
-- `dbml-studio/`: 常時検証し、ヘッダーとコード欄にエラーを表示する。狭幅で図のみを表示中はバナーで知らせる
+- `schemata-desktop/`: 常時検証し、ヘッダーとコード欄にエラーを表示する。狭幅で図のみを表示中はバナーで知らせる

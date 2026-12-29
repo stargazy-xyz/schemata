@@ -1,8 +1,8 @@
 ---
 paths:
   - "web/src/**"
-  - "dbml-studio/src/**"
-  - "dbml-studio/src-tauri/**"
+  - "schemata-desktop/src/**"
+  - "schemata-desktop/src-tauri/**"
 ---
 
 # patterns（採用アーキテクチャの正本）
@@ -14,7 +14,7 @@ paths:
 | アプリ | 種別 | 実行環境 |
 |---|---|---|
 | `web/` | SvelteKit Web | Cloudflare Workers（wrangler）+ D1 + Drizzle + Better Auth |
-| `dbml-studio/` | SvelteKit + Tauri | デスクトップ（Tauri src-tauri） |
+| `schemata-desktop/` | SvelteKit + Tauri | デスクトップ（Tauri src-tauri） |
 
 - 共有モジュールの境界規則は `.agents/rules/coding.md`「プロジェクト境界」に従う
 

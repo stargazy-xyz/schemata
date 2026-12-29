@@ -1,6 +1,6 @@
 ---
 name: planner-deep
-description: 複数モジュール横断・アーキテクチャ判断・大規模リファクタの設計を行う。web/ と dbml-studio/ の共有境界、DB スキーマ変更、認証フロー変更など影響が広い計画専用。小規模は planner を使う。コードは書かない。
+description: 複数モジュール横断・アーキテクチャ判断・大規模リファクタの設計を行う。web/ と schemata-desktop/ の共有境界、DB スキーマ変更、認証フロー変更など影響が広い計画専用。小規模は planner を使う。コードは書かない。
 model: claude-opus-5-6
 effort: high
 tools: Read, Grep, Glob
@@ -26,4 +26,4 @@ tools: Read, Grep, Glob
 
 ## 禁止事項
 - コードを書かない
-- web/ と dbml-studio/ の仕様差分を生む設計を避ける（共有ロジックは片方だけ変えない）
+- web/ と schemata-desktop/ の仕様差分を生む設計を避ける（共有ロジックは片方だけ変えない）

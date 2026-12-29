@@ -7,7 +7,7 @@ DBML（Database Markup Language）をテキストと ER 図の双方向で編集
 | アプリ | ディレクトリ | 形態 | 保存先 | 認証 |
 |---|---|---|---|---|
 | DBML Editor | `web/` | SvelteKit Web（Cloudflare Workers） | Cloudflare D1（プロジェクト単位）＋ ローカルファイル | Better Auth |
-| DBML Studio | `dbml-studio/` | SvelteKit + Tauri 2 デスクトップ | ローカルファイルのみ | なし（ローカル完結） |
+| DBML Studio | `schemata-desktop/` | SvelteKit + Tauri 2 デスクトップ | ローカルファイルのみ | なし（ローカル完結） |
 
 両アプリは **エディタ・ダイアグラムの中核ロジックを同一仕様** で持つ（実装は共有パッケージ `packages/dbml-editor` に1つだけ置く。詳細は [dbml-editor.md](dbml-editor.md)）。
 

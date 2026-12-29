@@ -1,6 +1,6 @@
 # DBML Studio（デスクトップアプリ）
 
-`dbml-studio/`。Tauri 2 + SvelteKit の SPA。認証・サーバ・DB を持たず、ローカルファイルだけで完結する。
+`schemata-desktop/`。Tauri 2 + SvelteKit の SPA。認証・サーバ・DB を持たず、ローカルファイルだけで完結する。
 
 ## アプリ構成
 
